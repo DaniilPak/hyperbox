@@ -223,28 +223,30 @@ T.Control {
         onActivated: v => root.mode = v
     }
 
-    // The composer's keys (the keymap's compose.*), and Esc.
+    // Esc: the drop target first, then the reply closes.
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape && dropTarget.active)
             dropTarget.cancel()
         else if (event.key === Qt.Key_Escape)
             root.closeRequested()
-        else if (Keymap.matches("compose.attach", event) && root.canAttach)
-            root.attachClicked()
-        else if (Keymap.matches("compose.externalEditor", event) && root.canUseEditor)
-            root.editorRequested()
-        else if (Keymap.matches("compose.sendLater", event) && root.canSendLater)
-            root.openSendMenu()
-        else if (Keymap.matches("compose.popOut", event))
-            root.popOutClicked()
-        else if (Keymap.matches("compose.sendAndArchive", event)) {
-            if (root.canSendAndArchive && root.send(null, true)) sendButton.pulse()
-        } else if (Keymap.matches("compose.send", event)) {
-            if (root.send()) sendButton.pulse()
-        } else
+        else
             return
         event.accepted = true
     }
+    // The composer's keys (the keymap's compose.*) while the focus is in the reply. Shortcuts, not
+    // a key handler: a field takes every key that types a character first, and Alt S typed an "s".
+    readonly property bool keysOn: !inert && visible && holdsFocus(Window.activeFocusItem)
+    function holdsFocus(item) {
+        for (let i = item; i; i = i.parent)
+            if (i === root) return true
+        return false
+    }
+    KeyAction { action: "compose.attach"; enabled: root.keysOn && root.canAttach; onActivated: root.attachClicked() }
+    KeyAction { action: "compose.externalEditor"; enabled: root.keysOn && root.canUseEditor; onActivated: root.editorRequested() }
+    KeyAction { action: "compose.sendLater"; enabled: root.keysOn && root.canSendLater; onActivated: root.openSendMenu() }
+    KeyAction { action: "compose.popOut"; enabled: root.keysOn; onActivated: root.popOutClicked() }
+    KeyAction { action: "compose.sendAndArchive"; enabled: root.keysOn; onActivated: if (root.canSendAndArchive && root.send(null, true)) sendButton.pulse() }
+    KeyAction { action: "compose.send"; enabled: root.keysOn; onActivated: if (root.send()) sendButton.pulse() }
 
     contentItem: ColumnLayout {
         spacing: 0

@@ -194,31 +194,34 @@ T.Control {
     Accessible.role: Accessible.Dialog
     Accessible.name: control.title
 
-    // The composer's keys (the keymap's compose.*), and Esc.
+    // Esc: the drop target first, then the window's form closes.
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape && dropTarget.active)
             dropTarget.cancel()
         else if (event.key === Qt.Key_Escape && control.windowed && event.modifiers === Qt.NoModifier)
             control.closeClicked()
-        else if (Keymap.matches("compose.attach", event) && control.canAttach)
-            control.attachClicked()
-        else if (Keymap.matches("compose.externalEditor", event) && control.canUseEditor)
-            control.editorRequested()
-        else if (Keymap.matches("compose.sendLater", event) && control.canSendLater)
-            control.openSendMenu()
-        else if (Keymap.matches("compose.popOut", event)) {
-            if (control.canPopOut)
-                control.popOutClicked()
-        } else if (Keymap.matches("compose.sendAndArchive", event)) {
-            if (control.canSendAndArchive && control.send(null, true))
-                sendButton.pulse()
-        } else if (Keymap.matches("compose.send", event)) {
-            if (control.send())
-                sendButton.pulse()
-        } else
+        else
             return
         event.accepted = true
     }
+    // The composer's keys (the keymap's compose.*) while the focus is in the form. Shortcuts, not
+    // a key handler: a field takes every key that types a character first, and Alt S typed an "s".
+    readonly property bool keysOn: !inert && visible && holdsFocus(Window.activeFocusItem)
+    function holdsFocus(item) {
+        for (let i = item; i; i = i.parent)
+            if (i === control) return true
+        return false
+    }
+    KeyAction { action: "compose.attach"; enabled: control.keysOn && control.canAttach; onActivated: control.attachClicked() }
+    KeyAction { action: "compose.externalEditor"; enabled: control.keysOn && control.canUseEditor; onActivated: control.editorRequested() }
+    KeyAction { action: "compose.sendLater"; enabled: control.keysOn && control.canSendLater; onActivated: control.openSendMenu() }
+    KeyAction { action: "compose.popOut"; enabled: control.keysOn; onActivated: if (control.canPopOut) control.popOutClicked() }
+    KeyAction {
+        action: "compose.sendAndArchive"
+        enabled: control.keysOn
+        onActivated: if (control.canSendAndArchive && control.send(null, true)) sendButton.pulse()
+    }
+    KeyAction { action: "compose.send"; enabled: control.keysOn; onActivated: if (control.send()) sendButton.pulse() }
 
     // While inert: typing goes nowhere (a letter is no shortcut, as in the editor), and a press
     // reaches no control.

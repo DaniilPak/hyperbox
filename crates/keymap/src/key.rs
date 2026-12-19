@@ -273,6 +273,13 @@ impl Chord {
         (self.mods, self.key)
     }
 
+    /// The press types a character in a text field: a printable key or Space, with no Ctrl, Alt
+    /// or Meta.
+    pub fn types_text(self) -> bool {
+        let typing = matches!(self.key, Key::Char(_) | Key::Named(Named::Space));
+        typing && self.mods.without(Mods::SHIFT).is_empty()
+    }
+
     /// Both chords are the same press.
     pub fn same_press(self, other: Chord) -> bool {
         self.press() == other.press()

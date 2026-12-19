@@ -39,6 +39,15 @@ impl Scope {
         }
     }
 
+    /// The person types text while its keys work (a composer, an editor, a form): a key that types
+    /// a character goes into the text there, and never reaches the action.
+    pub fn types_text(self) -> bool {
+        matches!(
+            self,
+            Scope::Compose | Scope::Editor | Scope::Signature | Scope::Booking
+        )
+    }
+
     /// Its keys can have several steps (`G I`): Qt's Shortcut waits for the next press. A control
     /// that reads keys itself (an editor, a composer, the previewer) reads one press at a time.
     pub fn takes_steps(self) -> bool {

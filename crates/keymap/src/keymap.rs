@@ -74,6 +74,9 @@ pub enum Refusal {
     Reserved,
     /// A key of two or more steps for an action that a control reads one press at a time.
     OneStepOnly,
+    /// A key that types a character (no Ctrl, Alt or Meta) for an action that works only while
+    /// the person types: the text would take it.
+    TypesText,
     /// The action has this key already.
     Duplicate,
     /// A built-in key: it always stays.
@@ -92,6 +95,7 @@ impl Refusal {
             Refusal::Invalid(error) => error.code(),
             Refusal::Reserved => "reserved",
             Refusal::OneStepOnly => "one_step_only",
+            Refusal::TypesText => "types_text",
             Refusal::Duplicate => "duplicate",
             Refusal::BuiltIn => "built_in",
             Refusal::NotFound => "not_found",
@@ -281,6 +285,9 @@ impl Keymap {
         if keys.chords().len() > 1 && !def.scopes.iter().all(|s| s.takes_steps()) {
             return Err(Refusal::OneStepOnly);
         }
+        if keys.chords()[0].types_text() && def.scopes.iter().all(|s| s.types_text()) {
+            return Err(Refusal::TypesText);
+        }
         if self.keys_of(action).any(|b| b.keys.same_press(&keys)) {
             return Err(Refusal::Duplicate);
         }
@@ -443,6 +450,26 @@ mod tests {
     }
 
     #[test]
+    fn built_in_keys_follow_the_rules_of_ones_own() {
+        // A built-in key passes every check a key of the person's own must pass, except that it
+        // may use a reserved key.
+        for def in ACTIONS {
+            for text in def.keys {
+                let keys = Sequence::parse(text).unwrap();
+                let steps = keys.chords().len() == 1 || def.scopes.iter().all(|s| s.takes_steps());
+                assert!(
+                    steps,
+                    "{} {text}: more than one step where a control reads keys",
+                    def.id
+                );
+                let typed =
+                    keys.chords()[0].types_text() && def.scopes.iter().all(|s| s.types_text());
+                assert!(!typed, "{} {text}: the text would take this key", def.id);
+            }
+        }
+    }
+
+    #[test]
     fn action_ids_are_unique_and_named_by_area() {
         let mut ids: Vec<&str> = ACTIONS.iter().map(|d| d.id).collect();
         ids.sort();
@@ -505,6 +532,15 @@ mod tests {
         assert_eq!(map.add("mail.archive", "e", false), Err(Refusal::Duplicate));
         map.add("mail.archive", "Y", false).unwrap();
         assert_eq!(map.add("mail.archive", "Y", false), Err(Refusal::Duplicate));
+        // Where the person types, a key that types a character would go into the text.
+        assert_eq!(map.add("editor.bold", "B", false), Err(Refusal::TypesText));
+        assert_eq!(
+            map.add("compose.send", "Shift+S", false),
+            Err(Refusal::TypesText)
+        );
+        map.add("compose.send", "Alt+S", false).unwrap();
+        // Undo works in Mail too, where no text has the focus.
+        map.add("app.undo", "Shift+Z", false).unwrap();
         // The editor reads one press at a time.
         assert_eq!(
             map.add("editor.bold", "G,B", false),
