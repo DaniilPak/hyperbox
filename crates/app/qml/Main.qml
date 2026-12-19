@@ -1139,6 +1139,7 @@ Window {
     // Ctrl , opens Settings, and closes it again (design-system page SettingsNav).
     KeyAction {
         action: "app.settings"
+        firstKeyInMenu: Platform.nativeMenuBar
         enabled: window.mailReady && !window.adding
         onActivated: window.toggleSettings()
     }

@@ -224,6 +224,10 @@ T.Popup {
         Accessible.role: Accessible.Dialog
         Accessible.name: qsTr("Preview, %1").arg(root.shownName) + (root.multi && !root.nested ? ", " + root.position : "")
 
+        // The previewer's keymap keys are its own while it shows, before any shortcut of the window.
+        Keys.onShortcutOverride: event => event.accepted = ["preview.saveAll", "attachment.save", "attachment.copy",
+            "attachment.openInApp", "view.zoomIn", "view.zoomOut", "view.zoomReset", "preview.actualSize",
+            "preview.playPause", "preview.fullScreen"].some(a => Keymap.matches(a, event))
         // Keys the focused control did not take.
         Keys.onPressed: event => {
             const shift = (event.modifiers & Qt.ShiftModifier) !== 0

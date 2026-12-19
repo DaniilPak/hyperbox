@@ -399,7 +399,7 @@ T.Popup {
                 }
                 Kbd {
                     anchors.verticalCenter: parent.verticalCenter
-                    keys: "?"
+                    keys: Keymap.hint("workspace.shortcuts")
                     keyColor: Theme.surfaceRaisedHover
                 }
                 Label {

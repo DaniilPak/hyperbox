@@ -96,6 +96,9 @@ T.Control {
         : unavailable !== "" ? unavailable
         : runsCode ? qsTr("Hyperbox does not open files that can run programs.") : ""
 
+    // Its keymap keys are the tile's while it has the focus, before any shortcut of the window.
+    Keys.onShortcutOverride: event => event.accepted = !root.inert
+        && ["attachment.save", "attachment.copy", "attachment.openInApp"].some(a => Keymap.matches(a, event))
     Keys.onPressed: event => {
         if (root.inert) return
         const plain = event.modifiers === Qt.NoModifier || event.modifiers === Qt.KeypadModifier

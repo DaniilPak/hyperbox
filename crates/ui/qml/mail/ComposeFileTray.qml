@@ -129,6 +129,8 @@ Item {
                     acceptedButtons: Qt.RightButton
                     onTapped: point => chip.menu().popup(chip, point.position.x, point.position.y)
                 }
+                // Open in app is the chip's while it has the focus, before any shortcut.
+                Keys.onShortcutOverride: event => event.accepted = external && Keymap.matches("attachment.openInApp", event)
                 Keys.onPressed: event => {
                     const plain = event.modifiers === Qt.NoModifier || event.modifiers === Qt.KeypadModifier
                     if (plain && [Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].includes(event.key) && previewable) tray.opened(index)

@@ -38,7 +38,7 @@ const fn action(
 const fn menu_bar(id: &'static str, keys: &'static [&'static str]) -> ActionDef {
     ActionDef {
         id,
-        scopes: &[App],
+        scopes: &[MenuBar],
         keys,
         platforms: Platforms::NativeMenuBar,
     }
@@ -78,7 +78,7 @@ pub const ACTIONS: &[ActionDef] = &[
     action(
         "view.zoomIn",
         &[Mail, Calendar, Preview],
-        &["Ctrl+=", "Ctrl++"],
+        &["Ctrl++", "Ctrl+="],
     ),
     action("view.zoomOut", &[Mail, Calendar, Preview], &["Ctrl+-"]),
     action("view.zoomReset", &[Mail, Preview], &["Ctrl+0"]),

@@ -488,7 +488,9 @@ fn split_chords(text: &str) -> Vec<String> {
     let mut current = String::new();
     for c in text.chars() {
         let trimmed = current.trim_end();
-        if c == ',' && !trimmed.is_empty() && !trimmed.ends_with('+') {
+        // `Ctrl+,` names the comma; `Ctrl++,G` ends with the plus key, then a new step.
+        let open = trimmed.ends_with('+') && !trimmed.ends_with("++") && trimmed != "+";
+        if c == ',' && !trimmed.is_empty() && !open {
             parts.push(std::mem::take(&mut current));
         } else {
             current.push(c);
@@ -519,6 +521,9 @@ mod tests {
             ("+", "+"),
             (",", ","),
             ("G,,", "G,,"),
+            ("Ctrl++,G", "Ctrl++,G"),
+            ("+,G", "+,G"),
+            ("Ctrl+,,G", "Ctrl+,,G"),
             ("Escape", "Esc"),
             ("ctrl+enter", "Ctrl+Return"),
             ("Delete", "Del"),

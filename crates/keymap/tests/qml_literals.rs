@@ -105,7 +105,7 @@ fn key_literals(code: &str) -> Vec<String> {
             }
         }
     }
-    for property in ["sequence", "sequences", "shortcut", "kbd", "tipKbd"] {
+    for property in ["sequence", "sequences", "shortcut", "kbd", "tipKbd", "keys"] {
         let mut rest = code.as_str();
         while let Some(at) = find_word(rest, property) {
             let after = rest[at + property.len()..].trim_start();
@@ -114,7 +114,7 @@ fn key_literals(code: &str) -> Vec<String> {
                 continue;
             };
             // The value runs to the end of the statement or of the object entry.
-            let end = value.find([';', '}']).unwrap_or(value.len());
+            let end = statement_end(value);
             let value = &value[..end];
             let value = value
                 .split(", ")
@@ -152,36 +152,80 @@ fn looks_like_next_entry(part: &str) -> bool {
     !ident.is_empty() && part[ident.len()..].trim_start().starts_with(':')
 }
 
-/// The action ids the line names.
+/// The action ids the line names: every literal of the form `<area>.<name>`, with an area of the
+/// table, on a line that uses the keymap (`Keymap.…(…)`, `action:`, `firstKey(`), wherever it
+/// sits: a call, a ternary, an array of ids. A literal that a name is added to
+/// (`"workspace.account" + n`) names each of its actions.
 fn action_ids(code: &str) -> Vec<String> {
+    let uses_keymap = code.contains("Keymap.")
+        || code.contains("firstKey(")
+        || find_word(code, "action").is_some_and(|at| code[at + 6..].trim_start().starts_with(':'));
+    if !uses_keymap {
+        return Vec::new();
+    }
+    let areas: BTreeSet<&str> = ACTIONS
+        .iter()
+        .map(|a| a.id.split('.').next().unwrap())
+        .collect();
     let mut found = Vec::new();
-    for call in [
-        "bar.firstKey(",
-        "Keymap.hint(",
-        "Keymap.hints(",
-        "Keymap.sequences(",
-        "Keymap.matches(",
-        "action: ",
-    ] {
-        let mut rest = code;
-        while let Some(at) = rest.find(call) {
-            rest = &rest[at + call.len()..];
-            if let Some(id) = strings(rest).into_iter().next()
-                && rest.trim_start().starts_with('"')
-                && id.contains('.')
-                && !rest.trim_start()[id.len() + 2..]
-                    .trim_start()
-                    .starts_with('+')
-            {
-                found.push(id);
-            }
+    for (literal, after) in strings_with_rest(code) {
+        let Some((area, name)) = literal.split_once('.') else {
+            continue;
+        };
+        if !areas.contains(area)
+            || name.is_empty()
+            || !name.chars().all(|c| c.is_ascii_alphanumeric())
+        {
+            continue;
+        }
+        if after.trim_start().starts_with('+') {
+            found.extend((1..=9).map(|n| format!("{literal}{n}")));
+        } else {
+            found.push(literal);
         }
     }
-    // An id built from a name (`"workspace.account" + n`) names each of its actions.
-    for prefix in ["\"workspace.account\" +"] {
-        if code.contains(prefix) {
-            found.extend((1..=9).map(|n| format!("workspace.account{n}")));
+    found
+}
+
+/// Where a property's value ends: the first `;` or `}` outside a string.
+fn statement_end(value: &str) -> usize {
+    let mut quote = None;
+    let mut escaped = false;
+    for (i, c) in value.char_indices() {
+        match quote {
+            Some(_) if escaped => escaped = false,
+            Some(_) if c == '\\' => escaped = true,
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if c == ';' || c == '}' => return i,
+            None => {}
         }
+    }
+    value.len()
+}
+
+/// The double-quoted literals of a piece of code, each with the code after it.
+fn strings_with_rest(code: &str) -> Vec<(String, &str)> {
+    let mut found = Vec::new();
+    let mut chars = code.char_indices();
+    while let Some((_, c)) = chars.next() {
+        if c != '"' {
+            continue;
+        }
+        let mut literal = String::new();
+        let mut end = code.len();
+        while let Some((i, c)) = chars.next() {
+            match c {
+                '\\' => literal.extend(chars.next().map(|(_, c)| c)),
+                '"' => {
+                    end = i + 1;
+                    break;
+                }
+                c => literal.push(c),
+            }
+        }
+        found.push((literal, &code[end..]));
     }
     found
 }
@@ -308,5 +352,20 @@ fn the_checks_see_what_they_look_for() {
         ["app.quit", "app.settings"]
     );
     assert_eq!(key_literals(r#"x: KeyLabel.text("Ctrl ;")"#), ["Ctrl ;"]);
+    assert_eq!(key_literals(r#"kbd: "Ctrl ;"; x: 1"#), ["Ctrl ;"]);
+    assert_eq!(key_literals(r#"Kbd { keys: "?" }"#), ["?"]);
+    assert_eq!(
+        action_ids(r#"kbd: Keymap.hint(c ? "mail.typo" : "mail.reply")"#),
+        ["mail.typo", "mail.reply"]
+    );
+    assert_eq!(
+        action_ids(r#"accepted = ["attachment.save", "x.y"].some(a => Keymap.matches(a, event))"#),
+        ["attachment.save"]
+    );
+    assert_eq!(
+        action_ids(r#"action: "workspace.account" + (index + 1)"#).len(),
+        9
+    );
+    assert!(action_ids(r#"Analytics.count("mail.archive")"#).is_empty());
     assert_eq!(code_of(r#"x: "https://a" // E"#), r#"x: "https://a" "#);
 }

@@ -7,5 +7,5 @@ Shortcut {
     required property string action
     // A native menu bar item (macOS) takes the action's first key: this takes the others.
     property bool firstKeyInMenu: false
-    sequences: Keymap.sequences(action).slice(firstKeyInMenu ? 1 : 0)
+    sequences: Keymap.sequences(action, firstKeyInMenu ? 1 : 0)
 }

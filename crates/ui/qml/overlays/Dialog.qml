@@ -101,6 +101,8 @@ T.Dialog {
 
         // The buttons forward their keys here first: where the platform theme makes Enter press a
         // focused button, a destructive confirm must still never take a plain Enter.
+        // The confirm key is the dialog's, before any shortcut of the window.
+        Keys.onShortcutOverride: event => event.accepted = Keymap.matches("dialog.confirm", event)
         Keys.onPressed: event => {
             if (Keymap.matches("dialog.confirm", event)) {
                 event.accepted = true

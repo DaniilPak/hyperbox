@@ -10,15 +10,17 @@ use crate::keymap::{Keymap, Refusal};
 struct Key {
     /// The portable text: what `add` and `remove` take.
     keys: String,
+    /// This key as Qt's Shortcut takes it.
+    sequences: Vec<String>,
     /// The design's text, for `Kbd`.
     hint: String,
     built_in: bool,
 }
 
-/// `{ actions: { <id>: { sequences, hints, keys, scopes, steps } }, problems }`:
-/// - `sequences`: every key as Qt's Shortcut takes it (Enter twice: Return and the keypad's);
+/// `{ actions: { <id>: { hints, keys, scopes, steps } }, problems }`:
 /// - `hints`: every key as the design writes it, the built-in ones first;
-/// - `keys`: every key with its portable text and whether it is built in;
+/// - `keys`: every key with its portable text, its texts for Qt's Shortcut (a key with Enter
+///   has two: Return and the keypad's Enter), its hint and whether it is built in;
 /// - `steps`: the action takes keys of several steps;
 /// - `problems`: the saved entries left out at the last load.
 pub fn table_json(map: &Keymap) -> String {
@@ -26,9 +28,8 @@ pub fn table_json(map: &Keymap) -> String {
     for def in map.actions() {
         let bindings: Vec<_> = map.keys_of(def.id).collect();
         let entry = json!({
-            "sequences": bindings.iter().flat_map(|b| b.keys.qt_sequences()).collect::<Vec<_>>(),
             "hints": bindings.iter().map(|b| b.keys.hint()).collect::<Vec<_>>(),
-            "keys": bindings.iter().map(|b| Key { keys: b.keys.to_string(), hint: b.keys.hint(), built_in: b.built_in }).collect::<Vec<_>>(),
+            "keys": bindings.iter().map(|b| Key { keys: b.keys.to_string(), sequences: b.keys.qt_sequences(), hint: b.keys.hint(), built_in: b.built_in }).collect::<Vec<_>>(),
             "scopes": def.scopes,
             "steps": def.scopes.iter().all(|s| s.takes_steps()),
         });
@@ -68,17 +69,17 @@ mod tests {
         let table: Value = serde_json::from_str(&table_json(&map)).unwrap();
         let send = &table["actions"]["compose.send"];
         assert_eq!(
-            send["sequences"],
-            json!(["Ctrl+Return", "Ctrl+Enter", "Alt+S"])
+            send["keys"][0]["sequences"],
+            json!(["Ctrl+Return", "Ctrl+Enter"])
         );
         assert_eq!(send["hints"], json!(["Ctrl Enter", "Alt S"]));
         assert_eq!(
             send["keys"][1],
-            json!({ "keys": "Alt+S", "hint": "Alt S", "builtIn": false })
+            json!({ "keys": "Alt+S", "sequences": ["Alt+S"], "hint": "Alt S", "builtIn": false })
         );
         assert_eq!(send["steps"], json!(false));
         assert_eq!(
-            table["actions"]["mail.goInbox"]["sequences"],
+            table["actions"]["mail.goInbox"]["keys"][0]["sequences"],
             json!(["G, I"])
         );
         assert_eq!(table["actions"]["mail.goInbox"]["steps"], json!(true));

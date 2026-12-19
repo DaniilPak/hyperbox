@@ -13,7 +13,7 @@ Native.MenuBar {
     id: bar
     required property var host
 
-    // An item takes an action's first key; Main's KeyActions with `firstKeyInMenu` take the others.
+    // An item takes an action's first key; the KeyActions with `firstKeyInMenu` take the others.
     function firstKey(action) {
         return Keymap.sequences(action)[0] ?? ""
     }

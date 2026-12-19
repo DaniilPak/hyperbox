@@ -40,6 +40,14 @@ Item {
     }
 
     KeyAction { action: "mail.archive"; onActivated: test.log.push("archive") }
+    KeyAction { action: "mail.star"; onActivated: test.log.push("star") }
+    // An attachment claims its keys first: the mail's key of the same press waits.
+    AttachmentTile {
+        id: tile
+        x: 100
+        name: "plan.pdf"; size: "84 KB"; kind: "pdf"
+        onSaveClicked: test.log.push("save")
+    }
     KeyAction { action: "mail.goInbox"; onActivated: test.log.push("inbox") }
     // A control that reads its keys itself, as a composer does.
     Item {
@@ -94,6 +102,7 @@ Item {
                   check(answer(KeymapEngine.remove("mail.archive", "E")).reason === "built_in", "a built-in key stays")
                   check(answer(KeymapEngine.add("editor.bold", "G,B", false)).reason === "one_step_only", "a control reads one press")
                   check(answer(KeymapEngine.add("mail.star", "Esc", false)).reason === "reserved", "Esc is the controls'")
+                  check(answer(KeymapEngine.add("editor.bold", "B", false)).reason === "types_text", "a letter in an editor types")
                   const shadow = JSON.parse(KeymapEngine.clashes("editor.link", "Ctrl+K"))
                   check(shadow.length === 1 && shadow[0].kind === "shadow" && shadow[0].narrower, "the editor's Ctrl K wins over the palette's")
               } },
@@ -104,6 +113,15 @@ Item {
                   check(test.saved === '[{"action":"compose.send","keys":"Alt+S"}]', "the save follows, got " + test.saved)
                   KeymapEngine.resetAll()
                   check(test.saved === "" && ran(() => key(Qt.Key_S, Qt.AltModifier)) === "", "a reset of all takes every key of one's own")
+              } },
+            { what: "a focused attachment takes its key before the mail's", then: () => {
+                  const shadow = test.answer(KeymapEngine.add("mail.star", "Ctrl+S", false))
+                  check(shadow.ok, "a shadowed key is allowed: " + JSON.stringify(shadow))
+                  check(ran(() => key(Qt.Key_S, Qt.ControlModifier)) === "star", "with the list's focus, Ctrl S stars")
+                  tile.forceActiveFocus()
+                  check(ran(() => key(Qt.Key_S, Qt.ControlModifier)) === "save", "on the attachment, Ctrl S saves it (got " + test.log + ")")
+                  control.forceActiveFocus()
+                  KeymapEngine.resetAll()
               } },
             { what: "a load keeps what works and lists the rest", then: () => {
                   test.saved = "unchanged"

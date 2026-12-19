@@ -10,12 +10,13 @@ import Hyperbox.Ui
 // An action id is `<area>.<action>` (crates/keymap/src/actions.rs); a key written anywhere else
 // fails `tests/qml_literals.rs` there.
 QtObject {
-    // { <action>: { sequences, hints, keys, scopes, steps } }, parsed once per change.
+    // { <action>: { hints, keys, scopes, steps } }, parsed once per change.
     readonly property var actions: JSON.parse(KeymapEngine.table).actions
 
-    // Every key of `action` as Qt's Shortcut takes it.
-    function sequences(action) {
-        return actions[action]?.sequences ?? []
+    // Every key of `action` as Qt's Shortcut takes it, from its key `from` on (a key with Enter is
+    // two: Return and the keypad's Enter).
+    function sequences(action, from = 0) {
+        return [].concat(...(actions[action]?.keys ?? []).slice(from).map(key => key.sequences))
     }
     // The first key of `action` as the design writes it ("Ctrl Shift L", "G I"): its key hint.
     function hint(action) {
