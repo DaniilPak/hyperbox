@@ -258,6 +258,9 @@ Window {
         // macOS: what the Dock badge counts: "new" (the sidebar's new mail) or "unread" (all
         // unread threads in the inboxes, as Mail counts).
         property string dockCount: "new"
+        // What closing the main window does where the person chooses (Platform.closeCanQuit,
+        // Settings › General): "background" keeps Hyperbox running, "quit" quits as Ctrl Q does.
+        property string closeAction: "background"
         property bool explainedBackground: false
         property bool explainedDenial: false
         // Version 1 moved the old notification switches (`people`, `muted`) to the choices above.
@@ -379,8 +382,9 @@ Window {
     }
     Connections {
         target: Tray
+        // A click hides the window to the tray, whatever closing the window does.
         function onClicked() {
-            if (window.visible && window.active) window.close()
+            if (window.visible && window.active) window.keepInBackground()
             else window.bringToFront()
         }
         function onOpenRequested() { window.bringToFront() }
@@ -742,20 +746,35 @@ Window {
     // The tray or the desktop's background permission keeps Hyperbox running with no window (a
     // seam for tests).
     property var runsInBackground: () => Tray.available || desktopStarted && desktop.liveProfile && desktop.backgroundAllowed
+    // Closing the window quits, where the person chooses it (a seam for tests).
+    property var closeQuits: () => Platform.closeCanQuit && notificationPrefs.closeAction === "quit"
+    // Hides the window while Hyperbox runs on: the drafts are saved first, and the first time
+    // the desktop says that Hyperbox still runs.
+    function keepInBackground() {
+        if (!shell.item) return window.close()
+        if (!shell.item.compose.flushDrafts()) return
+        hide()
+        if (!notificationPrefs.explainedBackground) {
+            notificationPrefs.explainedBackground = true
+            desktop.stillRunning()
+        }
+    }
     onClosing: close => {
         savePlacement()
         // An explicit quit (`requestQuit`) runs the quit flow, which sets `quitting`: the window
         // goes, and `quitApp` ends the app. A close with no quit flow (the window's close button,
-        // or a Qt.quit() from a host) keeps Hyperbox running in the background.
+        // or a Qt.quit() from a host) keeps Hyperbox running in the background, unless the person
+        // chose that closing the window quits: then the close is that explicit quit. It runs after
+        // this close, which the quit flow's own close of the window must not be inside.
         if (shell.item?.compose.quitting) return
+        if (shell.item && closeQuits()) {
+            close.accepted = false
+            Qt.callLater(window.requestQuit)
+            return
+        }
         if (shell.item && runsInBackground()) {
             close.accepted = false
-            if (!shell.item.compose.flushDrafts()) return
-            hide()
-            if (!notificationPrefs.explainedBackground) {
-                notificationPrefs.explainedBackground = true
-                desktop.stillRunning()
-            }
+            keepInBackground()
             return
         }
         // A compose window keeps Hyperbox open, as in other mail apps; the last one to close

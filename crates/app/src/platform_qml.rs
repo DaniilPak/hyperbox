@@ -50,6 +50,9 @@ pub mod qobject {
         #[qproperty(QString, install_label, READ, CONSTANT, cxx_name = "installLabel")]
         /// The person chooses whether the tray item shows (the macOS menu bar).
         #[qproperty(bool, tray_optional, READ, CONSTANT, cxx_name = "trayOptional")]
+        /// The person chooses whether closing the main window quits Hyperbox (Settings ›
+        /// General); where not, a closed window leaves the app running (macOS).
+        #[qproperty(bool, close_can_quit, READ, CONSTANT, cxx_name = "closeCanQuit")]
         type Platform = super::PlatformRust;
 
         /// Ends the app at the end of the quit flow (Main's `quitApp`). In place of `Qt.quit()`:
@@ -93,6 +96,7 @@ pub struct PlatformRust {
     system_name: QString,
     install_label: QString,
     tray_optional: bool,
+    close_can_quit: bool,
 }
 
 impl qobject::Platform {
@@ -137,6 +141,7 @@ impl Default for PlatformRust {
             system_name: QString::from(hyperbox_desktop::info::os_name().as_str()),
             install_label: QString::from(platform.install_label()),
             tray_optional: platform.tray_optional(),
+            close_can_quit: platform.close_can_quit(),
         }
     }
 }

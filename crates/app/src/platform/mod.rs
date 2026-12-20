@@ -58,6 +58,13 @@ pub trait Platform: Sync {
         false
     }
 
+    /// Whether the person chooses what closing the main window does (Settings › General): keep
+    /// Hyperbox running in the background, or quit as the explicit quit does. macOS keeps its
+    /// own convention: a closed window leaves the app running, and Quit ends it.
+    fn close_can_quit(&self) -> bool {
+        true
+    }
+
     /// A command in `args` (the command line without the program) that runs before Qt and then
     /// ends the process: `Some(code)` is its exit code.
     fn before_qt(&self, _args: &[String]) -> Option<i32> {

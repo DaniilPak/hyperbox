@@ -536,6 +536,30 @@ Item {
                 }
             }
         }
+        // What closing the main window does, where the person chooses (Linux, Windows). macOS
+        // keeps its own convention: a closed window leaves Hyperbox running, and Quit ends it.
+        SettingGroup {
+            visible: Platform.closeCanQuit
+            title: qsTr("Background")
+            SettingCard {
+                SettingRow {
+                    title: qsTr("When you close the window")
+                    description: root.notifications.closeAction === "quit"
+                        ? qsTr("Hyperbox quits and gets no new mail until you open it again.")
+                        : qsTr("Hyperbox gets new mail and shows notifications with no window open.")
+                    Select {
+                        objectName: "closeAction"
+                        Layout.preferredWidth: Theme.px(280)
+                        label: qsTr("When you close the window")
+                        hideLabel: true
+                        options: [{ value: "background", label: qsTr("Keep running in the background") },
+                                  { value: "quit", label: qsTr("Quit Hyperbox") }]
+                        value: root.notifications.closeAction
+                        onActivated: v => root.notifications.closeAction = v
+                    }
+                }
+            }
+        }
         SettingGroup {
             title: qsTr("Updates")
             SettingCard {

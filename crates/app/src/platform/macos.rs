@@ -45,6 +45,11 @@ impl Platform for MacOS {
         true
     }
 
+    /// A closed window leaves the app running; Quit ends it (Apple's convention).
+    fn close_can_quit(&self) -> bool {
+        false
+    }
+
     fn install_label(&self) -> &'static str {
         "macOS app"
     }
