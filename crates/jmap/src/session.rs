@@ -3,8 +3,8 @@
 //! The session is the server's JSON, so every part of it is checked before use:
 //!
 //! - Each URL (`apiUrl`, `downloadUrl`, `uploadUrl`, `eventSourceUrl`) must be HTTPS on a
-//!   [`Hosts`] host and its port, with no user name. A session that names another host
-//!   would send the bearer token there; it is refused before any request goes to it.
+//!   [`Hosts`] host and its port, with no user name. A session that names a host of another
+//!   site would send the credential there; it is refused before any request goes to it.
 //! - The limits (`maxCallsInRequest`, `maxObjectsInGet`, `maxSizeRequest`,
 //!   `maxConcurrentRequests`) are clamped between 1 and this crate's own maximum: a server
 //!   that says "unlimited" does not make a request without a bound.
@@ -33,41 +33,73 @@ const MAX_REQUEST: usize = 10 << 20;
 pub(crate) const MAX_CONCURRENT: usize = 4;
 
 /// Where a credential may go: the provider profile's pinned hosts on the default HTTPS port,
-/// or, with none pinned, the session URL's own host and port (a self-hosted server can listen
-/// on another port, as its SRV record says).
+/// or, with none pinned, any host on the session URL's site (registrable domain) and port. A
+/// self-hosted server can listen on another port, as its SRV record says, and can name its API
+/// on another host of its own domain: Stalwart serves the session on `mail.example.com` and the
+/// API on the public URL it was given, `api.example.com`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Hosts(Vec<(String, Option<u16>)>);
+pub struct Hosts(Allowed);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Allowed {
+    /// These hosts, each on the default port.
+    Pinned(Vec<String>),
+    /// The session's own host, or a host of its site, on the session's port. `site` is `None`
+    /// for an IP address or a public suffix: then only the host itself.
+    Origin {
+        host: String,
+        site: Option<String>,
+        port: Option<u16>,
+    },
+}
 
 impl Hosts {
     /// `pinned`: the provider profile's hosts (Fastmail: `api.fastmail.com` and
-    /// `www.fastmailusercontent.com`, the download host). With none, the session's own origin.
+    /// `www.fastmailusercontent.com`, the download host). With none, the session's own site.
     pub(crate) fn new(session: &Url, pinned: &[&str]) -> Self {
-        let hosts = if pinned.is_empty() {
-            session
-                .host_str()
-                .map(|host| (host.to_owned(), session.port()))
-                .into_iter()
-                .collect()
-        } else {
-            pinned
-                .iter()
-                .map(|h| (h.to_ascii_lowercase(), None))
-                .collect()
-        };
-        Self(hosts)
+        if !pinned.is_empty() {
+            return Self(Allowed::Pinned(
+                pinned.iter().map(|h| h.to_ascii_lowercase()).collect(),
+            ));
+        }
+        Self(Allowed::Origin {
+            host: session.host_str().unwrap_or_default().to_owned(),
+            site: session.domain().and_then(site),
+            port: session.port(),
+        })
     }
 
     /// `url` is HTTPS on one of the hosts and its port, without a user name.
     pub(crate) fn allows(&self, url: &Url) -> bool {
-        url.scheme() == "https"
-            && url.host_str().is_some_and(|host| {
-                self.0
-                    .iter()
-                    .any(|(ok, port)| ok == host && *port == url.port())
-            })
-            && url.username().is_empty()
-            && url.password().is_none()
+        let host_ok = match &self.0 {
+            Allowed::Pinned(hosts) => {
+                url.port().is_none()
+                    && url
+                        .host_str()
+                        .is_some_and(|h| hosts.iter().any(|ok| ok == h))
+            }
+            Allowed::Origin {
+                host,
+                site: own,
+                port,
+            } => {
+                url.port() == *port
+                    && !host.is_empty()
+                    && (url.host_str() == Some(host.as_str())
+                        || own.is_some() && url.domain().and_then(site) == *own)
+            }
+        };
+        url.scheme() == "https" && host_ok && url.username().is_empty() && url.password().is_none()
     }
+}
+
+/// The registrable domain of a host name (`api.example.co.uk` → `example.co.uk`); `None` for a
+/// public suffix itself and for a name with a final dot, which only its own host allows.
+fn site(domain: &str) -> Option<String> {
+    if domain.ends_with('.') {
+        return None;
+    }
+    psl::domain_str(domain).map(str::to_owned)
 }
 
 /// The request limits of the session, after the clamp.
