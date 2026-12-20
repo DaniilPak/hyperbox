@@ -88,9 +88,9 @@ T.Dialog {
     contentItem: T.Control {
         id: card
 
-        // .hb-dialog: width 420px, padding 20px, gap 8px. The width is fixed: the title and the body
-        // wrap inside it.
-        implicitWidth: control.cardWidth
+        // .hb-dialog: width 420px, padding 20px, gap 8px. The width is fixed (it follows only the text
+        // size): the title and the body wrap inside it.
+        implicitWidth: Theme.px(control.cardWidth)
         implicitHeight: Math.round(Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding))
         padding: 20
         spacing: 8

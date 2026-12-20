@@ -33,7 +33,7 @@ T.Control {
     property string error
     // Why the Select is disabled, shown in its tooltip.
     property string tooltip
-    // The list's width, at least the trigger's.
+    // The list's width at the default text size (it follows the text size), at least the trigger's.
     property int listWidth: 280
     // A wider list at the end of a row opens under the trigger's right edge.
     property bool listAtEnd: false
@@ -227,7 +227,7 @@ T.Control {
             parent: trigger
             x: root.listAtEnd ? trigger.width - width : trigger.leftInset
             y: trigger.height + Theme.space1
-            width: Math.max(root.listWidth, trigger.width - trigger.leftInset)
+            width: Math.max(Theme.px(root.listWidth), trigger.width - trigger.leftInset)
             options: root.options
             value: root.value
             label: root.label

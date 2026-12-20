@@ -109,7 +109,7 @@ Item {
         onClosed: root.closed(onMenu)
         objectName: "bookingMoreMenu"
         // Room for "Write in <editor>" and its keys.
-        implicitWidth: root.canUseEditor ? 264 : 232
+        cardWidth: root.canUseEditor ? 264 : 232
         AttachFolderItem {}
         AttachFolderSeparator {}
         // "Insert booking link ›": the event types, or a link that books once (a submenu: the
@@ -120,7 +120,7 @@ Item {
             title: qsTr("Insert booking link")
             icon.name: "link"
             enabled: BookingKit.eventTypes.some(t => t.active)
-            implicitWidth: 248
+            cardWidth: 248
             MenuText { text: qsTr("Event types") }
             Repeater {
                 model: BookingKit.eventTypes.filter(t => t.active)
@@ -174,7 +174,7 @@ Item {
         onAboutToHide: root.hiding()
         onClosed: root.closed(offMenu)
         objectName: "bookingMoreMenuOff"
-        implicitWidth: root.canUseEditor ? 264 : 260
+        cardWidth: root.canUseEditor ? 264 : 260
         AttachFolderItem {}
         AttachFolderSeparator {}
         MenuItem {

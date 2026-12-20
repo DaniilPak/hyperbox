@@ -27,7 +27,8 @@ T.Popup {
     property Item initialFocus: null
     default property alias content: body.data
     property alias footer: foot.data
-    // A fixed width (the DateTimePicker: 296 px); 0 takes the content's width.
+    // A fixed width at the default text size (the DateTimePicker: 296 px), which follows the text
+    // size; 0 takes the content's width.
     property int cardWidth: 0
     // .hb-popover__body: padding 12px 16px 16px, gap 12px. A chooser may set its own.
     property int bodySpacing: 12
@@ -100,7 +101,7 @@ T.Popup {
     contentItem: T.Control {
         id: card
 
-        implicitWidth: control.cardWidth > 0 ? control.cardWidth
+        implicitWidth: control.cardWidth > 0 ? Theme.px(control.cardWidth)
             : Math.round(Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding))
         implicitHeight: Math.round(Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding))
         padding: 0

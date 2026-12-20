@@ -62,8 +62,9 @@ T.Menu {
         if (items.length > 0) makeCurrent(items[0])
     }
 
-    // .hb-menu: width 232px, padding 4px.
-    implicitWidth: 232
+    // .hb-menu: width 232px at the default text size, padding 4px. The width follows the text size.
+    property int cardWidth: 232
+    implicitWidth: Theme.px(cardWidth)
     implicitHeight: Math.round(Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding))
     padding: 4
     margins: Theme.space1

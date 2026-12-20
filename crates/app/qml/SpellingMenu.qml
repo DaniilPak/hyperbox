@@ -8,7 +8,7 @@ Menu {
     id: root
     objectName: "spellingLanguageMenu"
     title: qsTr("Spelling")
-    implicitWidth: 232
+    cardWidth: 232
     signal chosen(string choice)
 
     readonly property var codes: JSON.parse(Spelling.languages)

@@ -25,7 +25,7 @@ T.Popup {
 
     signal picked(int index)
 
-    implicitWidth: 280
+    implicitWidth: Theme.px(280)
     implicitHeight: Math.round(Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding))
     padding: 4
     focus: false

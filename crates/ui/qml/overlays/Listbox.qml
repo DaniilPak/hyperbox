@@ -74,8 +74,8 @@ T.Popup {
         list.forceActiveFocus()
     }
 
-    // .hb-listbox: width 280px, max-height 320px, padding 4px, radius-lg.
-    implicitWidth: 280
+    // .hb-listbox: width 280px at the default text size, max-height 320px, padding 4px, radius-lg.
+    implicitWidth: Theme.px(280)
     implicitHeight: Math.round(Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding))
     padding: 4
     margins: Theme.space2

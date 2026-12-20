@@ -232,7 +232,7 @@ SettingsPage {
             active: false
             sourceComponent: Menu {
                 objectName: "bookingLinkMenu"
-                implicitWidth: 272
+                cardWidth: 272
                 MenuItem {
                     objectName: "bookingSingleUse"
                     text: qsTr("Copy a single-use link")

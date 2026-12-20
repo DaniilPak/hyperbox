@@ -451,7 +451,7 @@ Rectangle {
     // The calendar menu (CalendarList). Reminders and calendar settings are not in the app yet.
     Menu {
         id: calendarMenu
-        implicitWidth: 200
+        cardWidth: 200
         onClosed: if (!colorMenu.visible) side.menuOpener?.forceActiveFocus()
         MenuItem {
             objectName: "calendarMenuShowOnly"
