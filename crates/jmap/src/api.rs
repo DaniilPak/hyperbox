@@ -77,6 +77,9 @@ struct Answered {
     session_state: Option<String>,
 }
 
+/// More tries of a request that met the server's limit on requests in flight.
+const IN_FLIGHT_TRIES: usize = 3;
+
 pub(crate) struct Api {
     http: Http,
     sign_in: SignIn,
@@ -453,21 +456,36 @@ impl Api {
             .acquire_many(permits as u32)
             .await
             .expect("the semaphore stays open");
-        let req = self.http.request(method.clone(), self.routed(url));
-        let mut req = match auth {
-            Auth::Bearer(token) => req.bearer_auth(token),
-            Auth::Basic(user, password) => req.basic_auth(user, Some(password)),
-        };
-        if let Some(body) = body {
-            req = req.header(CONTENT_TYPE, body.kind).body(body.bytes.clone());
+        let mut tries = 0;
+        loop {
+            let req = self.http.request(method.clone(), self.routed(url));
+            let mut req = match auth {
+                Auth::Bearer(token) => req.bearer_auth(token),
+                Auth::Basic(user, password) => req.basic_auth(user, Some(password)),
+            };
+            if let Some(body) = body {
+                req = req.header(CONTENT_TYPE, body.kind).body(body.bytes.clone());
+            }
+            let answer = self
+                .http
+                .send_limited(req, None, max)
+                .await
+                .map_err(|err| match (purpose, err) {
+                    (Purpose::Send, Transport::Cut { .. }) => Error::SendUnconfirmed,
+                    (_, err) => error::from_transport(err),
+                })?;
+            // A 400 that the hook calls busy is the limit on requests in flight: a request-level
+            // problem, so the server did none of it, and a submission can go again too. `Http`
+            // held the account for its wait already.
+            if answer.status == StatusCode::BAD_REQUEST
+                && answer.busy.is_some()
+                && tries < IN_FLIGHT_TRIES
+            {
+                tries += 1;
+                continue;
+            }
+            return Ok(answer);
         }
-        self.http
-            .send_limited(req, None, max)
-            .await
-            .map_err(|err| match (purpose, err) {
-                (Purpose::Send, Transport::Cut { .. }) => Error::SendUnconfirmed,
-                (_, err) => error::from_transport(err),
-            })
     }
 
     /// Where the request goes: the server, or a test fake. `Http` sends HTTPS only (not to a

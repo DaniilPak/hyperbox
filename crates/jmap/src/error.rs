@@ -5,6 +5,7 @@
 //! | HTTP 401, also after one token refresh | `Auth`: sign in again |
 //! | HTTP 403 (the token does not open JMAP: a scope is missing) | `Auth` |
 //! | HTTP 429 | `Server` with `retry_after` (30 s when the server names no time) |
+//! | a `limit` on requests in flight (`maxConcurrentRequests`, `maxConcurrentUpload`) | `Server` with `retry_after` 1 s: the account's other clients (another computer, a phone) count too |
 //! | HTTP 5xx | `Server`, `retry_after` from `Retry-After` |
 //! | HTTP 404 | `NotFound` |
 //! | a request-level problem (RFC 8620 §3.6.1: `unknownCapability`, `notJSON`, `notRequest`, `limit`), another 4xx, a 3xx (never followed) | `Rejected`: the same request fails again |
@@ -28,14 +29,30 @@ use serde_json::Value;
 
 /// Seconds to wait after a 429 without `Retry-After`.
 const BUSY_WAIT: u64 = 30;
+/// Seconds to wait after a limit on requests in flight: one of them ends soon.
+const IN_FLIGHT_WAIT: u64 = 1;
 
 /// The `ResponseHook`: the seconds to wait after a "too much, slow down" answer.
-pub(crate) fn busy(status: StatusCode, headers: &HeaderMap, _body: &[u8]) -> Option<u64> {
+pub(crate) fn busy(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Option<u64> {
     match status {
         StatusCode::TOO_MANY_REQUESTS => retry_after(headers).or(Some(BUSY_WAIT)),
         s if s.is_server_error() => retry_after(headers),
+        StatusCode::BAD_REQUEST if in_flight_limit(body) => Some(IN_FLIGHT_WAIT),
         _ => None,
     }
+}
+
+/// The answer is RFC 8620's `limit` problem for requests in flight (§3.6.1): the same request
+/// works when fewer are in flight. Stalwart counts every client of the account.
+fn in_flight_limit(body: &[u8]) -> bool {
+    let Ok(problem) = serde_json::from_slice::<Value>(body) else {
+        return false;
+    };
+    problem.get("type").and_then(Value::as_str) == Some("urn:ietf:params:jmap:error:limit")
+        && matches!(
+            problem.get("limit").and_then(Value::as_str),
+            Some("maxConcurrentRequests" | "maxConcurrentUpload")
+        )
 }
 
 /// The error for an HTTP answer that is not a success.
@@ -174,6 +191,37 @@ mod tests {
             assert!(matches!(kind(t), Error::Rejected(_)), "{t}");
         }
         assert!(matches!(from_method(&json!([])), Error::Rejected(_)));
+    }
+
+    /// Stalwart's answer past `maxConcurrentRequests` (a real one): the account waits a second
+    /// and tries again; any other limit is the request's own and fails again.
+    #[test]
+    fn a_limit_on_requests_in_flight_is_busy_not_rejected() {
+        let headers = HeaderMap::new();
+        let in_flight = br#"{"type":"urn:ietf:params:jmap:error:limit","status":400,"detail":"The request exceeds the maximum number of concurrent requests.","limit":"maxConcurrentRequests"}"#;
+        let wait = busy(StatusCode::BAD_REQUEST, &headers, in_flight);
+        assert_eq!(wait, Some(1));
+        assert!(matches!(
+            from_status(StatusCode::BAD_REQUEST, wait, in_flight),
+            Error::Server {
+                retry_after: Some(1),
+                ..
+            }
+        ));
+        let upload =
+            br#"{"type":"urn:ietf:params:jmap:error:limit","limit":"maxConcurrentUpload"}"#;
+        assert_eq!(busy(StatusCode::BAD_REQUEST, &headers, upload), Some(1));
+        for body in [
+            &br#"{"type":"urn:ietf:params:jmap:error:limit","limit":"maxSizeRequest"}"#[..],
+            br#"{"type":"urn:ietf:params:jmap:error:limit","limit":"maxCallsInRequest"}"#,
+            br#"{"type":"urn:ietf:params:jmap:error:notRequest","limit":"maxConcurrentRequests"}"#,
+            br#"{"type":"urn:ietf:params:jmap:error:limit"}"#,
+            b"not json",
+            b"",
+        ] {
+            assert_eq!(busy(StatusCode::BAD_REQUEST, &headers, body), None);
+        }
+        assert_eq!(busy(StatusCode::FORBIDDEN, &headers, in_flight), None);
     }
 
     #[test]

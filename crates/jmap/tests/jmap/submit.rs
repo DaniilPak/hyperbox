@@ -6,7 +6,7 @@ use hyperbox_core::contract::model::Flags;
 use hyperbox_core::contract::source::{MailSource, MailSubmission, SentCopy};
 use serde_json::json;
 
-use super::client;
+use super::{client, in_flight};
 
 const RAW: &[u8] = b"From: Lina <lina@example.com>\r\n\
 To: Omar <omar@example.com>\r\n\
@@ -54,6 +54,22 @@ async fn a_message_is_sent_and_the_server_keeps_it_in_sent() {
         String::from_utf8_lossy(&state.blobs[email["blobId"].as_str().unwrap()]).into_owned();
     assert!(!stored.contains("hidden@example.com"), "{stored}");
     assert!(stored.contains("See you at noon."));
+}
+
+/// A request refused for the limit on requests in flight did nothing on the server: it goes
+/// again, and the message goes out once.
+#[tokio::test]
+async fn a_send_that_meets_the_in_flight_limit_goes_once() {
+    let fake = FakeJmap::start().await;
+    let jmap = client(&fake);
+    jmap.connect().await.unwrap();
+    fake.state().faults.push_back(in_flight());
+    jmap.send(RAW, None).await.unwrap();
+    fake.state().faults.push_back(in_flight());
+    jmap.send(&raw_from("Lina <lina@example.com>"), None)
+        .await
+        .unwrap();
+    assert_eq!(fake.state().submissions.len(), 2);
 }
 
 #[tokio::test]

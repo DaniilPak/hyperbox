@@ -128,6 +128,16 @@ async fn a_session_url_on_another_host_is_refused_before_any_request() {
             "eventSourceUrl",
             "https://evil.example/es/?types={types}".to_owned(),
         ),
+        // The same site on another port, or a name that only ends like the site.
+        (
+            "apiUrl",
+            "https://api.example.com:8443/jmap/api/".to_owned(),
+        ),
+        (
+            "apiUrl",
+            "https://example.com.evil.example/jmap/api/".to_owned(),
+        ),
+        ("apiUrl", "https://evilexample.com/jmap/api/".to_owned()),
     ] {
         let fake = FakeJmap::start().await;
         fake.state().session[field] = json!(url);
@@ -144,12 +154,49 @@ async fn a_session_url_on_another_host_is_refused_before_any_request() {
     }
 }
 
+/// A self-hosted server can name its API on another host of its own domain (Stalwart: the
+/// session on `mail.example.com`, the API on its public URL `api.example.com`).
+#[tokio::test]
+async fn a_session_may_name_other_hosts_of_its_own_site() {
+    let fake = FakeJmap::start().await;
+    for field in ["apiUrl", "downloadUrl", "uploadUrl", "eventSourceUrl"] {
+        let url = fake.state().session[field].as_str().unwrap().to_owned();
+        let moved = url.replace(&format!("https://{HOST}/"), "https://api.example.com/");
+        fake.state().session[field] = json!(moved);
+    }
+    let jmap = client(&fake);
+    let session = jmap.connect().await.unwrap();
+    assert_eq!(session.api.as_str(), "https://api.example.com/jmap/api/");
+    assert!(session.download.starts_with("https://api.example.com/"));
+    assert!(!jmap.folders().await.unwrap().is_empty());
+}
+
+/// Two hosts under a public suffix are two sites: `github.io` gives each name its own.
+#[tokio::test]
+async fn hosts_under_a_public_suffix_are_not_one_site() {
+    let fake = FakeJmap::start().await;
+    for field in ["apiUrl", "downloadUrl", "uploadUrl", "eventSourceUrl"] {
+        let url = fake.state().session[field].as_str().unwrap().to_owned();
+        let moved = url.replace(&format!("https://{HOST}/"), "https://b.github.io/");
+        fake.state().session[field] = json!(moved);
+    }
+    let jmap = Jmap::routed(
+        SignIn::Bearer(FakeToken::new(TOKEN)),
+        "https://a.github.io/jmap/session",
+        &[],
+        &fake.uri(),
+    )
+    .unwrap();
+    assert!(matches!(jmap.connect().await, Err(Error::Server { .. })));
+    assert!(fake.state().requests.is_empty());
+}
+
 #[tokio::test]
 async fn pinned_hosts_allow_the_providers_other_hosts_and_nothing_else() {
     let fake = FakeJmap::start().await;
-    let download = "https://download.example.com/jmap/download/{accountId}/{blobId}/{name}";
+    let download = "https://www.usercontent.example/jmap/download/{accountId}/{blobId}/{name}";
     fake.state().session["downloadUrl"] = json!(download);
-    let pins = [HOST, "download.example.com"];
+    let pins = [HOST, "www.usercontent.example"];
     let jmap = Jmap::routed(
         SignIn::Bearer(FakeToken::new(TOKEN)),
         SESSION,
@@ -158,7 +205,7 @@ async fn pinned_hosts_allow_the_providers_other_hosts_and_nothing_else() {
     )
     .unwrap();
     assert_eq!(jmap.connect().await.unwrap().download, download);
-    // Without the pin, the session's own host only.
+    // Without the pin, the session's own site only.
     assert!(matches!(
         client(&fake).connect().await,
         Err(Error::Server { .. })
@@ -355,6 +402,41 @@ async fn http_failures_map_to_the_contract_kinds() {
         let err = client(&fake).connect().await.unwrap_err();
         assert!(want(&err), "{status}: {err:?}");
     }
+}
+
+/// Stalwart's answer past `maxConcurrentRequests`: other clients of the account (another
+/// computer, a phone) count too, so it is a wait, never a request that fails for good.
+fn in_flight() -> Fault {
+    Fault {
+        status: 400,
+        retry_after: None,
+        body: json!({
+            "type": "urn:ietf:params:jmap:error:limit",
+            "status": 400,
+            "detail": "The request exceeds the maximum number of concurrent requests.",
+            "limit": "maxConcurrentRequests",
+        }),
+    }
+}
+
+#[tokio::test]
+async fn a_limit_on_requests_in_flight_waits_and_tries_again() {
+    let fake = FakeJmap::start().await;
+    fake.state().faults.extend([in_flight(), in_flight()]);
+    let jmap = client(&fake);
+    assert_eq!(jmap.connect().await.unwrap().account, ACCOUNT);
+    fake.state().faults.push_back(in_flight());
+    assert!(!jmap.folders().await.unwrap().is_empty());
+    // A limit that stays is `Server`: the sync tries later, a change is not dropped.
+    let fake = FakeJmap::start().await;
+    fake.state().faults.extend((0..4).map(|_| in_flight()));
+    assert!(matches!(
+        client(&fake).connect().await,
+        Err(Error::Server {
+            retry_after: Some(1),
+            ..
+        })
+    ));
 }
 
 /// Counts its reads: a password sign-in reads the password for each request.

@@ -238,7 +238,7 @@ impl Backends {
                     user: account.address.clone(),
                     password,
                 };
-                // No pinned hosts: a password goes only to the session's own host.
+                // No pinned hosts: a password goes only to the session's own site and port.
                 let mut jmap = Jmap::new(sign_in, &session, &[])?;
                 if let SyncWindow::Days(days) = window {
                     jmap = jmap.with_window(days);

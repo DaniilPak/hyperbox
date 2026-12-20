@@ -69,8 +69,12 @@ impl Hosts {
         })
     }
 
-    /// `url` is HTTPS on one of the hosts and its port, without a user name.
+    /// `url` is HTTPS on one of the hosts and its port, without a user name. A template's
+    /// variable never names the host (`https://{accountId}.example.com/`).
     pub(crate) fn allows(&self, url: &Url) -> bool {
+        if url.host_str().is_none_or(|h| h.contains(['{', '}', '%'])) {
+            return false;
+        }
         let host_ok = match &self.0 {
             Allowed::Pinned(hosts) => {
                 url.port().is_none()

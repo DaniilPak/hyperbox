@@ -1044,14 +1044,20 @@ async fn check_jmap(session: &str, user: &str, password: &str) -> Result<bool, P
         user: user.to_owned(),
         password: Arc::new(Typed(password.to_owned())),
     };
-    let kind = |e: Error| match e {
-        Error::Auth(_) => ProblemKind::WrongPassword,
-        Error::Offline(_) => ProblemKind::Offline,
-        _ => ProblemKind::CannotConnect,
+    // Setup tries IMAP next, so the log keeps why JMAP did not pass (the error text names no
+    // URL, user or token).
+    let kind = |e: Error| {
+        log::warn!("the JMAP check failed, setup tries IMAP next: {e}");
+        match e {
+            Error::Auth(_) => ProblemKind::WrongPassword,
+            Error::Offline(_) => ProblemKind::Offline,
+            _ => ProblemKind::CannotConnect,
+        }
     };
     let jmap = hyperbox_jmap::Jmap::new(sign_in, session, &[]).map_err(kind)?;
     let check = async {
         if !jmap.connect().await.map_err(kind)?.submission {
+            log::warn!("the JMAP account cannot send, setup tries IMAP next");
             return Err(ProblemKind::CannotConnect);
         }
         let folders = jmap.folders().await.map_err(kind)?;
@@ -1059,7 +1065,10 @@ async fn check_jmap(session: &str, user: &str, password: &str) -> Result<bool, P
     };
     tokio::time::timeout(setup::CHECK_TIMEOUT, check)
         .await
-        .unwrap_or(Err(ProblemKind::CannotConnect))
+        .unwrap_or_else(|_| {
+            log::warn!("the JMAP check timed out, setup tries IMAP next");
+            Err(ProblemKind::CannotConnect)
+        })
 }
 
 /// The password the person typed, for a check before it is in the keyring.

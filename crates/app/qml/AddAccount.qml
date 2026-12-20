@@ -549,10 +549,12 @@ Rectangle {
         return found && found.help ? found.help[name] ?? "" : ""
     }
 
-    // The host of the JMAP server found, which reads and sends on one host; empty when the
-    // person typed servers by hand, or none was found.
-    readonly property string jmapHost: found && found.jmap && step !== "manual" && checkStep !== "manual"
-        ? found.jmap.replace(/^https:\/\/([^/:?#]+).*$/, "$1") : ""
+    // The host of the JMAP server, which reads and sends on one host: the one found until the
+    // check answers, then the one the check passed. Empty when the person typed servers by
+    // hand, none was found, or the server refused JMAP and the check passed IMAP instead.
+    readonly property string jmapSession: checked ? checked.jmap ?? ""
+        : found && found.jmap && step !== "manual" && checkStep !== "manual" ? found.jmap : ""
+    readonly property string jmapHost: jmapSession.replace(/^https:\/\/([^/:?#]+).*$/, "$1")
     readonly property string mailHostShown: jmapHost !== "" ? jmapHost : imapHost
     readonly property string sendHostShown: jmapHost !== "" ? jmapHost : smtpHost
 
