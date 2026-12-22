@@ -338,7 +338,25 @@ QtObject {
         return danger(runs + ". " + another)
     }
 
-    // A problem line (a saved key that did not load): { keys (presses, empty for "Unreadable"),
+    // The name of a preset: a product's, never translated.
+    function presetName(id) { return Keymap.presets.find(p => p.id === id)?.name ?? "" }
+    // A key of one's own that a preset would set aside (Keymap.presetClashes), in the dialog that
+    // asks first: { presses, text }.
+    function asideLine(problem) {
+        const c = problem.clash
+        const text = c.kind !== "prefix" ? qsTr("%1: %2 uses this key").arg(label(problem.action)).arg(label(c.action))
+            : c.shorter ? qsTr("%1: this key starts %2, the key of %3").arg(label(problem.action)).arg(spoken(c.presses)).arg(label(c.action))
+            : qsTr("%1: %2 runs %3 first").arg(label(problem.action)).arg(spoken(c.presses)).arg(label(c.action))
+        return { presses: problem.presses, text }
+    }
+
+    // What the problems have in common: "aside" (a preset's key blocks each), "load" (none loaded)
+    // or "mixed".
+    function problemKind(problems) {
+        const aside = problems.filter(p => p.aside).length
+        return aside === 0 ? "load" : aside === problems.length ? "aside" : "mixed"
+    }
+    // A problem line (a saved key that does not work): { keys (presses, empty for "Unreadable"),
     // text }.
     function problemLine(problem) {
         if (problem.reason === "unreadable")
@@ -371,6 +389,7 @@ QtObject {
     function problemRemoveName(problem) {
         if (problem.reason === "unreadable") return qsTr("Remove a saved key that did not load")
         if (problem.presses.length === 0) return qsTr("Remove a key for %1 that did not load").arg(label(problem.action))
+        if (problem.aside) return qsTr("Remove %1, a key that is set aside").arg(spoken(problem.presses))
         return qsTr("Remove %1, a key that did not load").arg(spoken(problem.presses))
     }
 }

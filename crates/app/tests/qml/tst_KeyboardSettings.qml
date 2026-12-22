@@ -12,7 +12,9 @@ import "../../../ui/tests/support/reveal.js" as Scroll
 // focus stays on the row; the × of Archive's Y removes it and the toast's Undo puts it back; Y on
 // Delete offers Move it here, which moves it; Cancel ends a recording; the keyboard button
 // searches by pressed keys, and Clear search keeps a key that found nothing waiting; Reset all
-// asks, removes every key of one's own, and Undo brings them back.
+// asks, removes every key of one's own, and Undo brings them back. The preset: the arrows and Enter
+// pick Superhuman; a key of one's own that it needs is listed first, Cancel changes nothing, Switch
+// sets it aside, and Undo puts both back.
 Item {
     id: test
     readonly property bool busy: driver.busy
@@ -50,6 +52,7 @@ Item {
     function removeX(action, keys) {
         return findBy(row(action), c => c.isPart === true && c.keysText === keys)?.removeButton ?? null
     }
+    function presetOption(id) { return findBy(page.presetControl, c => c.modelData?.value === id) }
     function line(action) { return row(action).words.recorderLine(row(action).recorder.status, action, row(action).recorder.presses) }
     TestEvent { id: events }
 
@@ -67,7 +70,7 @@ Item {
         steps: [
             { what: "the inbox loads", until: () => test.shell !== null && main.visible && JSON.parse(MailService.accountsJson).length > 0,
               then: () => {
-                  KeymapEngine.load(false, test.demo)
+                  KeymapEngine.load(false, "", test.demo)
                   main.openSettingsSection(qsTr("Keyboard"))
               } },
             { what: "the Keyboard page shows its rows", until: () => test.page !== null && !!test.row("mail.toggleRead") && !test.pages.stack.busy,
@@ -184,8 +187,71 @@ Item {
                   check(test.page.toast.message === "Hyperbox removed 5 keys of your own", "the reset toast, got " + test.page.toast.message)
                   test.click(test.page.toast.actionItem)
               } },
-            { what: "Undo brings them back", until: () => test.page.ownCount === 5,
-              then: () => check(test.hints("mail.goStarred") === '["G S","G G"]', "Go to Starred has its key again") }
+            // A toast that still fades out does not open again for a new act: wait until it is gone.
+            { what: "Undo brings them back", until: () => test.page.ownCount === 5 && !test.page.toast.visible,
+              then: () => {
+                  check(test.hints("mail.goStarred") === '["G S","G G"]', "Go to Starred has its key again")
+                  // With no key it needs, the preset changes at once: G E is its Go to Archive too.
+                  check(Keymap.add("mail.goArchive", "G,E").ok, "a key of one's own that Superhuman has for the same action")
+                  test.presetOption("hyperbox").forceActiveFocus(Qt.TabFocusReason)
+                  test.key(Qt.Key_Right)
+                  check(Keymap.preset === "hyperbox", "an arrow only moves the focus")
+                  test.key(Qt.Key_Return)
+              } },
+            { what: "Enter picks Superhuman, with a toast", until: () => Keymap.preset === "superhuman" && test.page.toast.opened,
+              then: () => {
+                  check(!test.page.presetDialog.visible, "nothing to ask")
+                  check(test.page.toast.message === "Hyperbox switched to the Superhuman keys", "the toast, got " + test.page.toast.message)
+                  check(test.hints("compose.popOut") === '["Ctrl Shift P"]', "Pop out has Superhuman's key, got " + test.hints("compose.popOut"))
+                  check(test.page.ownCount === 6, "every key of one's own stays, got " + test.page.ownCount)
+                  check(test.page.problems.length === 0 && !test.page.problemsCard.visible, "no card: each of them works")
+                  check(test.page.resetList.some(l => l.text === "Go to Archive" && l.presses.join(" ") === "G E"), "Reset all lists the one that is built in now")
+                  test.click(test.page.toast.actionItem)
+              } },
+            { what: "Undo takes the preset back", until: () => Keymap.preset === "hyperbox" && test.presetOption("hyperbox").activeFocus && !test.page.toast.visible,
+              then: () => {
+                  check(Keymap.add("app.commandPalette", "Ctrl+Shift+P").ok, "a key that Superhuman's Pop out needs")
+                  test.click(test.presetOption("superhuman"))
+              } },
+            { what: "a clash asks first", until: () => test.page.presetDialog.opened,
+              then: () => {
+                  check(Keymap.preset === "hyperbox", "nothing changed yet")
+                  check(!test.settings.canNavigateBack, "Back does not leave the page while the dialog asks")
+                  const dialog = test.page.presetDialog
+                  check(dialog.title === "Switch to the Superhuman keys?", "the title, got " + dialog.title)
+                  check(test.findBy(dialog.contentItem, c => c.text === "Command palette: Pop out uses this key") !== null, "it names the key's action and what takes it")
+                  test.key(Qt.Key_Escape)
+              } },
+            { what: "Esc changes nothing", until: () => !test.page.presetDialog.visible && test.presetOption("hyperbox").activeFocus,
+              then: () => {
+                  check(Keymap.preset === "hyperbox" && test.page.ownCount === 7, "the preset and the keys are as before")
+                  check(test.settings.visible, "Esc did not close Settings")
+                  test.click(test.presetOption("superhuman"))
+              } },
+            { what: "it asks again", until: () => test.page.presetDialog.opened,
+              then: () => test.click(test.button(test.page.presetDialog.contentItem, qsTr("Switch"))) },
+            { what: "Switch sets the key aside", until: () => Keymap.preset === "superhuman" && test.page.toast.opened && !test.page.presetDialog.visible,
+              then: () => {
+                  check(test.page.toast.message === "Hyperbox switched to the Superhuman keys and set 1 key aside", "the toast, got " + test.page.toast.message)
+                  check(test.page.ownCount === 6 && test.page.problems.length === 1 && test.page.problemsCard.visible, "the card lists it, and no other")
+                  check(test.findBy(test.page.problemsCard, c => c.text === "1 of your keys is set aside") !== null, "it says what the dialog said")
+                  const reset = test.page.resetDialog
+                  check(reset.title === "Remove your 6 keys and the 1 that is set aside?", "so does Reset all, got " + reset.title)
+                  check(test.page.resetList.some(l => l.text === "Command palette (set aside)"), "and its list")
+                  check(KeymapEngine.saved.includes("Ctrl+Shift+P"), "it stays saved")
+                  test.click(test.page.toast.actionItem)
+              } },
+            { what: "Undo puts back the preset and the key", until: () => Keymap.preset === "hyperbox" && test.page.ownCount === 7 && !test.page.toast.visible,
+              then: () => {
+                  check(test.page.problems.length === 0, "no key is aside")
+                  Keymap.setPreset("superhuman")
+                  test.page.removeProblem(0)
+              } },
+            { what: "the toast says that the removed key was set aside", until: () => test.page.toast.opened && test.page.problems.length === 0,
+              then: () => {
+                  check(/^Hyperbox removed .+, a key that was set aside$/.test(test.page.toast.message), "the toast, got " + test.page.toast.message)
+                  check(!KeymapEngine.saved.includes("Ctrl+Shift+P"), "it is gone")
+              } }
         ]
     }
 }
