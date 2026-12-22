@@ -143,7 +143,7 @@ fn register() -> i32 {
         return 1;
     };
     let data_home = crate::service::data_home();
-    match appimage::integrate(&app, &data_home) {
+    match appimage::register(&app, &data_home) {
         Integration::Done => 0,
         Integration::OtherInstall => {
             eprintln!(
