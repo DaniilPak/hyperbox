@@ -20,6 +20,7 @@ mod acp;
 mod backend;
 mod claude;
 mod codex;
+mod command;
 mod env;
 mod error;
 mod opencode;
@@ -31,6 +32,7 @@ mod task;
 use std::pin::Pin;
 
 pub use backend::{AiBackend, ModelChoice};
+pub use command::{Command, Missing, Program};
 pub use env::Env;
 pub use error::{AiError, FailKind};
 pub use run::{Event, RetryReason, Run, StopHandle};

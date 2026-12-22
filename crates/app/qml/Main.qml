@@ -225,6 +225,8 @@ Window {
         property bool enabled: false
         property string backend: ""
         property string model: ""
+        // The person's own command per backend (AiBackends.commands).
+        property string commands: ""
         // The key was `tool` before the backend had its own name: a saved choice moves once.
         Component.onCompleted: {
             const old = value("tool", "")
