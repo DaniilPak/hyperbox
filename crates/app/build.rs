@@ -36,6 +36,7 @@ fn main() {
             QmlModule::new("Hyperbox")
                 .qml_files([
                     "qml/Main.qml",
+                    "qml/StartupProblem.qml",
                     "qml/WindowButtons.qml",
                     "qml/WindowChrome.qml",
                     "qml/AgentAccessTable.qml",

@@ -9,6 +9,7 @@
 - QML tests and captures start on a private D-Bus (`tools/dbus/session.conf`). Never run a test copy of the app on the desktop's session bus: a running Hyperbox owns the bus name, and the copy waits.
 - A test fixture that names a real font reads differently on a platform that ships it: name a font no platform has.
 - A step waits (`until`) for the state it checks, not for the signal or label that comes before it: a record, a drawn page or the demo's own answer from another thread can come a turn later, and the test then fails only on a loaded machine.
+- A test that needs a file before the app starts (a damaged store) runs with `// env: HYPERBOX_DATA_DIR=.` (the test's own TMPDIR, offline) and `// env: QML_XHR_ALLOW_FILE_WRITE=1`, writes the file with an asynchronous `XMLHttpRequest` PUT to `StandardPaths.TempLocation` (a synchronous PUT left the file empty), then loads Main when it is done (`tst_StartupProblemMain`). Nothing may touch `Startup` before the write: its first touch opens the store.
 - To find a flaky test, run it 20 or more times with 10 at once under one `xvfb-run`. Several `xvfb-run -a` started together can take the same display, and the first to end kills the others.
 
 ## Captures

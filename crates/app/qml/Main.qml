@@ -26,6 +26,13 @@ Window {
     // (MailService, AccountSetup, Booking, DesktopNotifications, the tray) is made before it is
     // open; a store that does not open shows why, never the demo.
     readonly property bool mailOpen: Startup.ready
+    // Try again on the store's problem screen runs: Startup's problem is empty until it answers.
+    property bool startupRetrying: false
+    Connections {
+        target: Startup
+        function onProblemChanged() { if (Startup.problem !== "") window.startupRetrying = false }
+        function onReadyChanged() { window.startupRetrying = false }
+    }
     // First-run setup shows while there is no account.
     readonly property bool setupNeeded: mailOpen && AccountSetup.needed
     readonly property bool mailReady: mailOpen && !AccountSetup.needed
@@ -1099,6 +1106,25 @@ Window {
                 : window.settingsOpen ? (settingsView.item ?? null)
                 : window.displayingCalendar || window.calendarPending ? null
                 : (shell.item ?? null)
+        }
+
+        // The store did not open: why, and the next step, in place of the mail.
+        Loader {
+            id: startupProblem
+            objectName: "startupProblem"
+            anchors.fill: parent
+            active: !window.shuttingDown && !window.mailOpen && (Startup.problem !== "" || window.startupRetrying)
+            sourceComponent: StartupProblem {
+                problem: Startup.problem
+                file: Startup.file
+                folder: Startup.folder
+                detail: Startup.detail
+                busy: window.startupRetrying
+                onRetryRequested: {
+                    window.startupRetrying = true
+                    Startup.retry()
+                }
+            }
         }
 
         // Add account fades over the app (in when opened, out into the added account's inbox).
