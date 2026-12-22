@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::acp::{self, AcpSpec};
 use crate::backend::AiBackend;
+use crate::command::Program;
 use crate::env::Env;
 use crate::error::{AiError, classify_text};
 use crate::run::{Run, run_short};
@@ -30,19 +31,22 @@ impl Driver for OpenCode {
 
     fn status(&self) -> BoxFuture<'_, BackendStatus> {
         Box::pin(async move {
-            let Some(program) = self.env.find(AiBackend::OpenCode) else {
-                return BackendStatus::not_installed(AiBackend::OpenCode);
+            let program = match self.env.program(AiBackend::OpenCode) {
+                Ok(program) => program,
+                Err(missing) => {
+                    return BackendStatus::not_installed(AiBackend::OpenCode, missing);
+                }
             };
             let cwd = self
                 .env
                 .work_dir(AiBackend::OpenCode)
                 .unwrap_or_else(|_| std::env::temp_dir());
-            let config = build_config_content(|name| self.env.var(name), None);
+            let mut models_vars = self.env.vars_for(&program);
+            let config = build_config_content(|name| var_from_slice(&models_vars, name), None);
             let extra_vars = vec![(
                 OsString::from(CONFIG_CONTENT_VAR),
                 OsString::from(config.clone()),
             )];
-            let mut models_vars = self.env.vars_for(&program);
             models_vars.retain(|(k, _)| k != CONFIG_CONTENT_VAR);
             models_vars.push((OsString::from(CONFIG_CONTENT_VAR), OsString::from(config)));
             let args = acp_args();
@@ -79,15 +83,15 @@ impl Driver for OpenCode {
 
     fn models(&self) -> BoxFuture<'_, Vec<ModelOption>> {
         Box::pin(async move {
-            let Some(program) = self.env.find(AiBackend::OpenCode) else {
+            let Ok(program) = self.env.program(AiBackend::OpenCode) else {
                 return Vec::new();
             };
             let cwd = self
                 .env
                 .work_dir(AiBackend::OpenCode)
                 .unwrap_or_else(|_| std::env::temp_dir());
-            let config = build_config_content(|name| self.env.var(name), None);
             let mut vars = self.env.vars_for(&program);
+            let config = build_config_content(|name| var_from_slice(&vars, name), None);
             vars.retain(|(k, _)| k != CONFIG_CONTENT_VAR);
             vars.push((OsString::from(CONFIG_CONTENT_VAR), OsString::from(config)));
             match run_models_cli(&program, &cwd, &vars).await {
@@ -124,7 +128,7 @@ fn acp_args() -> Vec<OsString> {
 /// exit failures (such as SQLite `database is locked` when a previous `opencode acp` run is still
 /// shutting down). Does not retry on timeouts so a hung `models` probe does not stall Settings.
 async fn run_models_cli(
-    program: &Path,
+    program: &Program,
     cwd: &Path,
     vars: &[(OsString, OsString)],
 ) -> Option<(Option<i32>, String)> {
@@ -134,7 +138,7 @@ async fn run_models_cli(
 }
 
 async fn run_models_cli_with(
-    program: &Path,
+    program: &Program,
     cwd: &Path,
     vars: &[(OsString, OsString)],
     timeout: Duration,
@@ -528,7 +532,7 @@ mod tests {
 
         let vars = vec![(OsString::from("PATH"), OsString::from("/usr/bin:/bin"))];
         let res = run_models_cli_with(
-            &script,
+            &script.clone().into(),
             dir.path(),
             &vars,
             Duration::from_millis(300),
