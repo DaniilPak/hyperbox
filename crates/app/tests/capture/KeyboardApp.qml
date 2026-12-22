@@ -17,7 +17,7 @@ import "../../../ui/tests/support"
 // keyboard-search-none, keyboard-search-keys, keyboard-search-keys-none,
 // keyboard-search-keys-cleared, keyboard-reset, keyboard-reset-done, keyboard-record-reduced,
 // keyboard-preset (Superhuman's keys), keyboard-preset-focus, keyboard-preset-open,
-// keyboard-preset-toast,
+// keyboard-preset-saved (a key of one's own that is built in too), keyboard-preset-toast,
 // keyboard-preset-clash (the dialog), keyboard-preset-aside, keyboard-preset-gmail (Gmail's keys),
 // keyboard-preset-gmail-larger (with the larger text size).
 // Before it saves, the capture prints what LayoutAudit finds wrong in the layout ("layout: …").
@@ -177,6 +177,11 @@ Item {
             break
         case "keyboard-preset-open":
             Qt.callLater(() => page.presetControl.openList())
+            break
+        case "keyboard-preset-saved":
+            Keymap.add("mail.goArchive", "G,E")
+            Keymap.setPreset("superhuman")
+            page.search.text = "go to archive"
             break
         case "keyboard-preset-toast":
         case "keyboard-preset-clash":

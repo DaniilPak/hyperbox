@@ -63,6 +63,8 @@ Item {
         if (name.truncated) return name.text + " has " + name.width + " of " + name.implicitWidth
         return ""
     }
+    // What the dialog and the card both say.
+    readonly property string asideText: "Command palette (app): Pop out uses this key."
     readonly property bool presetsOpen: page?.presetControl.list?.opened ?? false
     readonly property bool presetsClosed: page !== null && !page.presetControl.list?.visible && page.presetControl.trigger.activeFocus
     function presetOption(id) { return findBy(page.presetControl.list.contentItem, c => c.modelData?.value === id) }
@@ -237,11 +239,17 @@ Item {
                   check(test.page.ownCount === 6, "every key of one's own stays, got " + test.page.ownCount)
                   check(test.page.problems.length === 0 && !test.page.problemsCard.visible, "no card: each of them works")
                   check(test.page.resetList.some(l => l.text === "Go to Archive" && l.presses.join(" ") === "G E"), "Reset all lists the one that is built in now")
+                  check(test.row("mail.goArchive").caption === "⟦G‖E⟧ is also a key of your own.", "so does its row, got " + test.row("mail.goArchive").caption)
+                  check(test.row("mail.goSent").caption === "", "a built-in key has no such note, got " + test.row("mail.goSent").caption)
+                  const longer = { reason: "clash", action: "mail.star", presses: ["G", "E", "X"],
+                                   clash: { kind: "prefix", shorter: false, builtIn: true, action: "mail.goArchive", presses: ["G", "E"] } }
+                  check(test.page.words.problemLine(longer).text === "Star (mail): ⟦G‖E⟧ runs Go to Archive first.", "a longer key, got " + test.page.words.problemLine(longer).text)
                   test.click(test.page.toast.actionItem)
               } },
             { what: "Undo takes the preset back", until: () => Keymap.preset === "hyperbox" && test.presetsClosed && !test.page.toast.visible,
               then: () => {
                   check(Keymap.add("app.commandPalette", "Ctrl+Shift+P").ok, "a key that Superhuman's Pop out needs")
+                  check(!test.row("mail.goArchive").caption.includes("also"), "with the Hyperbox keys the row shows it as Yours")
                   test.key(Qt.Key_Return)
               } },
             { what: "the presets open for a clash", until: () => test.presetsOpen,
@@ -259,7 +267,7 @@ Item {
                   check(!test.settings.canNavigateBack, "Back does not leave the page while the dialog asks")
                   const dialog = test.page.presetDialog
                   check(dialog.title === "Switch to the Superhuman keys?", "the title, got " + dialog.title)
-                  check(test.findBy(dialog.contentItem, c => c.text === "Command palette: Pop out uses this key") !== null, "it names the key's action and what takes it")
+                  check(test.findBy(dialog.contentItem, c => c.text === test.asideText) !== null, "it names the key's action and what takes it")
                   test.key(Qt.Key_Escape)
               } },
             { what: "Esc changes nothing", until: () => !test.page.presetDialog.visible && test.presetsClosed,
@@ -276,7 +284,8 @@ Item {
               then: () => {
                   check(test.page.toast.message === "Hyperbox switched to the Superhuman keys and set 1 key aside", "the toast, got " + test.page.toast.message)
                   check(test.page.ownCount === 6 && test.page.problems.length === 1 && test.page.problemsCard.visible, "the card lists it, and no other")
-                  check(test.findBy(test.page.problemsCard, c => c.text === "1 of your keys is set aside") !== null, "it says what the dialog said")
+                  check(test.findBy(test.page.problemsCard, c => c.text === "1 of your keys is set aside") !== null, "its title")
+                  check(test.findBy(test.page.problemsCard, c => c.text === test.asideText) !== null, "it says what the dialog said")
                   const reset = test.page.resetDialog
                   check(reset.title === "Remove your 6 keys and the 1 that is set aside?", "so does Reset all, got " + reset.title)
                   check(test.page.resetList.some(l => l.text === "Command palette (set aside)"), "and its list")
@@ -306,7 +315,7 @@ Item {
               then: () => {
                   const dialog = test.page.presetDialog
                   check(dialog.title === "Switch to the Gmail keys?", "the title, got " + dialog.title)
-                  check(test.findBy(dialog.contentItem, c => c.text === "Star: Reply all uses this key") !== null, "it names what takes A")
+                  check(test.findBy(dialog.contentItem, c => c.text === "Star (mail): Reply all uses this key.") !== null, "it names what takes A")
                   test.click(test.button(dialog.contentItem, qsTr("Switch")))
               } },
             { what: "Switch takes Gmail's keys", until: () => Keymap.preset === "gmail" && test.page.toast.opened && !test.page.presetDialog.visible,

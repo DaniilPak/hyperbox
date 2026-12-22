@@ -220,6 +220,10 @@ QtObject {
         return qsTr("Your %1 %2 %3.").arg(key).arg(verb(s.action)).arg(notePlace(s.action))
     }
 
+    // The note of a key of one's own that the preset has built in for the same action: its line says
+    // only "Built-in", and Reset all removes it.
+    function savedNote(keys) { return qsTr("%1 is also a key of your own.").arg(capOf(keys)) }
+
     // The recorder's line for `status` (KeyRecorder.status) on `action`: { text, tone, offer }.
     function recorderLine(status, action, presses) {
         const keys = presses.map(p => p.hint)
@@ -340,15 +344,6 @@ QtObject {
 
     // The name of a preset: a product's, never translated.
     function presetName(id) { return Keymap.presets.find(p => p.id === id)?.name ?? "" }
-    // A key of one's own that a preset would set aside (Keymap.presetClashes), in the dialog that
-    // asks first: { presses, text }.
-    function asideLine(problem) {
-        const c = problem.clash
-        const text = c.kind !== "prefix" ? qsTr("%1: %2 uses this key").arg(label(problem.action)).arg(label(c.action))
-            : c.shorter ? qsTr("%1: this key starts %2, the key of %3").arg(label(problem.action)).arg(spoken(c.presses)).arg(label(c.action))
-            : qsTr("%1: %2 runs %3 first").arg(label(problem.action)).arg(spoken(c.presses)).arg(label(c.action))
-        return { presses: problem.presses, text }
-    }
 
     // What the problems have in common: "aside" (a preset's key blocks each), "load" (none loaded)
     // or "mixed".
@@ -356,8 +351,8 @@ QtObject {
         const aside = problems.filter(p => p.aside).length
         return aside === 0 ? "load" : aside === problems.length ? "aside" : "mixed"
     }
-    // A problem line (a saved key that does not work): { keys (presses, empty for "Unreadable"),
-    // text }.
+    // A problem line (a saved key that does not work, or that a preset would set aside): { presses
+    // (empty for "Unreadable"), text }.
     function problemLine(problem) {
         if (problem.reason === "unreadable")
             return { presses: [], text: qsTr("Hyperbox cannot read this saved key.") }
@@ -373,7 +368,9 @@ QtObject {
         case "clash":
             if (c && c.kind === "prefix" && c.shorter)
                 return say(qsTr("this key starts other keys, such as %1 on %2.").arg(cap(c.presses)).arg(label(c.action)))
-            if (c && c.builtIn) return say(qsTr("%1 now uses this key.").arg(label(c.action)))
+            if (c && c.kind === "prefix")
+                return say(qsTr("%1 runs %2 first.").arg(cap(c.presses)).arg(label(c.action)))
+            if (c && c.builtIn) return say(qsTr("%1 uses this key.").arg(label(c.action)))
             if (c) return say(qsTr("your key for %1 uses this key.").arg(label(c.action)))
             return say(qsTr("another key uses this key."))
         case "reserved": return say(qsTr("text fields and lists now keep this key."))

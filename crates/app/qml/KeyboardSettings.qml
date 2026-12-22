@@ -526,7 +526,7 @@ ColumnLayout {
         }
         Repeater {
             model: keyList.lines.length
-            delegate: Label {
+            delegate: KeyText {
                 required property int index
                 Layout.row: index
                 Layout.column: 1
@@ -534,7 +534,6 @@ ColumnLayout {
                 style: Theme.text.row
                 lineHeight: Theme.px(20)
                 color: Theme.fgMuted
-                wrapMode: Text.WordWrap
                 text: keyList.lines[index]?.text ?? ""
             }
         }
@@ -565,7 +564,7 @@ ColumnLayout {
         }
         onRejected: presetControl.trigger.forceActiveFocus(Qt.TabFocusReason)
         fields: [
-            KeyList { lines: presetDialog.clashes.map(c => root.words.asideLine(c)) }
+            KeyList { lines: presetDialog.clashes.map(c => root.words.problemLine(c)) }
         ]
     }
 
