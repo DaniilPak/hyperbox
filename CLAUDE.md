@@ -54,6 +54,11 @@ A review, when the change needs one, runs in the same slot (`slot.py join <branc
 - **Dev profile**: a debug build is the `Devel` profile (app ID `email.hyperbox.Hyperbox.Devel`, its own data, settings and keyring). Code that names the app ID, a data, config or cache folder, Qt's organization or a keyring name uses `hyperbox_core::profile`, never a literal.
 - Test copies of the app run only with the demo or a scratch home. Never run one on the desktop's session bus: QML tests and captures use a private D-Bus, `hb.py run` and `pr.py` a filtered one.
 
+## Windows on Hetzner
+- For a Windows test, agents use a cloud machine, not the owner's PC: on agent-env, `hb-win up` makes a Windows Server 2025 server from the golden snapshot (about 1 minute), `ssh win-cloud` reaches it (user `hb`, PowerShell, a desktop session that signs in by itself), and `hb-win down` deletes it. `hb-win status` lists it.
+- Always run `hb-win down` at the end of the task, also when the task fails. Never leave one running: it costs money each hour, and a cron job deletes any test server older than 6 hours.
+- Build on agent-env (`docs/release.md` › Windows), copy with `scp`, and start GUI work in the desktop session with a scheduled task (`docs/agents/windows.md`).
+
 ## Disk
 Run `python3 tools/disk_clean.py --apply` without asking at session start, after each merge, before you start builders, and when `df -h /home` shows less than 100 GB free. It never touches the main checkout, a busy worktree, uncommitted work or unmerged commits (run it without `--apply` to see the plan). Delete your own scratch files when you finish. Report what was freed.
 
