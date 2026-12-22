@@ -16,8 +16,10 @@ import "../../../ui/tests/support"
 // keyboard-many-own, keyboard-problems, keyboard-problems-unreadable, keyboard-search,
 // keyboard-search-none, keyboard-search-keys, keyboard-search-keys-none,
 // keyboard-search-keys-cleared, keyboard-reset, keyboard-reset-done, keyboard-record-reduced,
-// keyboard-preset (Superhuman's keys), keyboard-preset-focus, keyboard-preset-toast,
-// keyboard-preset-clash (the dialog), keyboard-preset-aside.
+// keyboard-preset (Superhuman's keys), keyboard-preset-focus, keyboard-preset-open,
+// keyboard-preset-toast,
+// keyboard-preset-clash (the dialog), keyboard-preset-aside, keyboard-preset-gmail (Gmail's keys),
+// keyboard-preset-gmail-larger (with the larger text size).
 // Before it saves, the capture prints what LayoutAudit finds wrong in the layout ("layout: …").
 Item {
     id: test
@@ -54,7 +56,7 @@ Item {
         look.setValue("theme", "hyperbox")
         look.setValue("layout", "islands")
         look.setValue("motion", view.endsWith("-reduced") ? "reduced" : "full")
-        look.setValue("textSize", "default")
+        look.setValue("textSize", view.endsWith("-larger") ? "larger" : "default")
         look.setValue("font", "")
         look.sync()
         keyboard.setValue("keymap", view === "keyboard-first" ? ""
@@ -62,7 +64,7 @@ Item {
             : view === "keyboard-preset-clash" || view === "keyboard-preset-aside" ? test.clashingKeys
             : view.startsWith("keyboard-problems-unreadable") ? "[{ not json"
             : view.startsWith("keyboard-problems") || view === "keyboard-reset" ? test.problemKeys : test.demoKeys)
-        keyboard.setValue("preset", view === "keyboard-preset" ? "superhuman" : "")
+        keyboard.setValue("preset", view === "keyboard-preset" ? "superhuman" : view.startsWith("keyboard-preset-gmail") ? "gmail" : "")
         keyboard.sync()
         mainLoader.active = true
     }
@@ -171,8 +173,10 @@ Item {
             Qt.callLater(() => { page.searchRecorder.add({ keys: "Ctrl+Shift+M", hint: "Ctrl Shift M" }); Qt.callLater(() => page.clearSearch()) })
             break
         case "keyboard-preset-focus":
-            page.presetControl.focusOption(Qt.TabFocusReason)
-            page.presetControl.focusNext(0, 1)
+            page.presetControl.trigger.forceActiveFocus(Qt.TabFocusReason)
+            break
+        case "keyboard-preset-open":
+            Qt.callLater(() => page.presetControl.openList())
             break
         case "keyboard-preset-toast":
         case "keyboard-preset-clash":

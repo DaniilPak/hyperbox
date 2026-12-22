@@ -1480,6 +1480,51 @@ mod tests {
     }
 
     #[test]
+    fn a_key_set_aside_works_again_in_any_preset_that_leaves_it_free() {
+        // Superhuman needs Ctrl Shift P, Gmail needs A and starts Select all with *.
+        let saved = r#"[{"action":"app.commandPalette","keys":"Ctrl+Shift+P"},{"action":"mail.star","keys":"A"},{"action":"mail.move","keys":"*"}]"#;
+        let mut map = Keymap::load(LINUX, "", saved);
+        let aside = |problems: &[Problem]| -> Vec<(String, &str)> {
+            assert!(problems.iter().all(|p| p.aside));
+            let by = |p: &Problem| p.clash.as_ref().unwrap().action;
+            problems.iter().map(|p| (p.keys.clone(), by(p))).collect()
+        };
+        let superhuman = [("Ctrl+Shift+P".to_owned(), "compose.popOut")];
+        let gmail = [
+            ("A".to_owned(), "mail.replyAll"),
+            ("*".to_owned(), "mail.selectAll"),
+        ];
+        assert_eq!(aside(&map.preset_clashes("gmail")), gmail);
+        assert!(map.set_preset("superhuman"));
+        assert_eq!(aside(map.problems()), superhuman);
+        // From one preset with keys of its own to another: only the new losses are asked about.
+        assert_eq!(aside(&map.preset_clashes("gmail")), gmail);
+        assert!(map.set_preset("gmail"));
+        assert_eq!(aside(map.problems()), gmail);
+        assert_eq!(keys(&map, "app.commandPalette"), ["Ctrl+K", "Ctrl+Shift+P"]);
+        assert_eq!(keys(&map, "compose.popOut"), ["Ctrl+Shift+Return"]);
+        // Back where the person started, every key works.
+        assert!(map.set_preset("hyperbox"));
+        assert!(map.problems().is_empty());
+        assert_eq!(keys(&map, "mail.star"), ["S", "A"]);
+        assert_eq!(keys(&map, "mail.move"), ["V", "*"]);
+    }
+
+    #[test]
+    fn a_two_step_key_of_a_preset_is_refused_and_comes_back_with_a_reset() {
+        let mut map = Keymap::load(LINUX, "gmail", "");
+        let refusal = map.add("mail.star", "*,A", false).unwrap_err();
+        assert!(matches!(&refusal, Refusal::Clashes(c) if c[0].action == "mail.selectAll"));
+        // * then another key is free.
+        map.add("mail.star", "*,S", false).unwrap();
+        map.reset_all();
+        assert_eq!(map.saved_preset(), "gmail");
+        assert_eq!(keys(&map, "mail.star"), ["S"]);
+        assert_eq!(keys(&map, "mail.selectAll"), ["*,A", "Ctrl+A"]);
+        assert_eq!(map.remove("mail.selectAll", "*,A"), Err(Refusal::BuiltIn));
+    }
+
+    #[test]
     fn a_reset_goes_back_to_the_chosen_preset() {
         let mut map = Keymap::load(LINUX, "superhuman", "");
         map.add("compose.popOut", "Ctrl+Alt+P", false).unwrap();
@@ -1498,7 +1543,7 @@ mod tests {
 
     #[test]
     fn a_preset_of_a_newer_version_falls_back_and_stays_saved() {
-        for text in ["later", "", " ", "SUPERHUMAN", "\u{0}"] {
+        for text in ["later", "", " ", "SUPERHUMAN", "Gmail", "\u{0}"] {
             let map = Keymap::load(LINUX, text, r#"[{"action":"mail.archive","keys":"Y"}]"#);
             assert_eq!(map.preset().id, crate::presets::DEFAULT_PRESET, "{text:?}");
             assert_eq!(keys(&map, "mail.archive"), ["E", "Y"]);

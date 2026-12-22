@@ -191,7 +191,7 @@ A key an action has from the preset. It always stays; the person adds keys besid
 _Avoid_: default key (it is not replaced)
 
 **Preset**:
-A set of built-in keys the person chooses: Hyperbox or Superhuman.
+A set of built-in keys the person chooses: Hyperbox, Superhuman or Gmail.
 _Avoid_: layout (that is the keyboard's), scheme, profile
 
 **Set aside**:

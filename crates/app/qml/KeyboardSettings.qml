@@ -39,9 +39,9 @@ ColumnLayout {
     // A key that a key search found no action for, after "Clear search": the next recorder starts
     // with it ([{ keys, hint }]).
     property var waiting: []
-    // Esc is the page's: it ends a recording, a key search or a waiting key.
+    // Esc is the page's: it ends a recording, a key search or a waiting key, or closes the presets.
     readonly property bool wantsEsc: recordingAction !== "" || keySearch || waiting.length > 0
-        || resetDialog.visible || presetDialog.visible
+        || presetControl.open || resetDialog.visible || presetDialog.visible
 
     readonly property alias search: search
     readonly property alias searchRecorder: searchRecorder
@@ -168,7 +168,7 @@ ColumnLayout {
     function focusAfterUndo(focus, reason) {
         if (!focus) return
         if (focus.preset) {
-            presetControl.focusOption(reason)
+            presetControl.trigger.forceActiveFocus(reason)
             return
         }
         if (focus.button) {
@@ -295,13 +295,14 @@ ColumnLayout {
         SettingRow {
             title: qsTr("Preset")
             description: qsTr("The set of built-in keys. Your own keys stay saved when you switch.")
-            Segmented {
+            // The arrows only move in the open list: a pick with Enter or a click can ask first.
+            Select {
                 id: presetControl
                 objectName: "keyboardPresetControl"
-                Layout.preferredWidth: Theme.px(240)
+                Layout.preferredWidth: Theme.px(160)
                 label: qsTr("Preset")
-                // A pick can ask first: the arrows only move the focus, Enter or Space picks.
-                manual: true
+                hideLabel: true
+                listWidth: 160
                 options: Keymap.presets.map(p => ({ value: p.id, label: p.name }))
                 value: Keymap.preset
                 onActivated: id => root.choosePreset(id)
@@ -560,9 +561,9 @@ ColumnLayout {
         confirmText: qsTr("Switch")
         onAccepted: {
             root.switchPreset(preset, clashes.length)
-            presetControl.focusOption(Qt.TabFocusReason)
+            presetControl.trigger.forceActiveFocus(Qt.TabFocusReason)
         }
-        onRejected: presetControl.focusOption(Qt.TabFocusReason)
+        onRejected: presetControl.trigger.forceActiveFocus(Qt.TabFocusReason)
         fields: [
             KeyList { lines: presetDialog.clashes.map(c => root.words.asideLine(c)) }
         ]

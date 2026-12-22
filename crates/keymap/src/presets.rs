@@ -38,6 +38,19 @@ pub const PRESETS: &[Preset] = &[
             ("compose.popOut", &["Ctrl+Shift+P"]),
         ],
     },
+    Preset {
+        id: "gmail",
+        name: "Gmail",
+        // Gmail's own list: support.google.com/mail/answer/6594.
+        keys: &[
+            ("mail.open", &["Enter", "O"]),
+            // One action here, two there. U is back to the list there.
+            ("mail.toggleRead", &["Shift+U", "Shift+I"]),
+            ("mail.selectAll", &["*,A", "Ctrl+A"]),
+            // Shift R replies in a new window there.
+            ("mail.replyAll", &["A"]),
+        ],
+    },
 ];
 
 impl Preset {
@@ -227,5 +240,57 @@ mod tests {
         // Keys that do something else in Superhuman go from these actions.
         assert!(!keys(&map, "mail.selectAll").contains(&"Ctrl+A".to_owned()));
         assert!(!keys(&map, "calendar.newEvent").contains(&"N".to_owned()));
+    }
+
+    #[test]
+    fn the_gmail_preset_has_gmails_keys() {
+        // Gmail's own list (support.google.com/mail/answer/6594), for the actions Hyperbox has.
+        // Its ⌘/Ctrl is `Ctrl` here.
+        let map = Keymap::load(SYSTEMS[0], "gmail", "");
+        for (action, expected) in [
+            ("workspace.next", &["J"][..]),
+            ("workspace.previous", &["K"]),
+            ("workspace.search", &["/"]),
+            ("workspace.shortcuts", &["?"]),
+            ("app.undo", &["Z"]),
+            ("mail.open", &["Return", "O"]),
+            ("mail.archive", &["E"]),
+            ("mail.star", &["S"]),
+            ("mail.toggleRead", &["Shift+U", "Shift+I"]),
+            ("mail.move", &["V"]),
+            ("mail.select", &["X"]),
+            ("mail.selectAll", &["*,A", "Ctrl+A"]),
+            ("mail.goInbox", &["G,I"]),
+            ("mail.goStarred", &["G,S"]),
+            ("mail.goSent", &["G,T"]),
+            ("mail.goDrafts", &["G,D"]),
+            ("mail.goArchive", &["G,A"]),
+            ("mail.compose", &["C"]),
+            ("mail.reply", &["R"]),
+            ("mail.replyAll", &["A"]),
+            ("mail.forward", &["F"]),
+            ("compose.send", &["Ctrl+Return"]),
+            ("editor.bold", &["Ctrl+B"]),
+            ("editor.italic", &["Ctrl+I"]),
+            ("editor.underline", &["Ctrl+U"]),
+            ("editor.link", &["Ctrl+K"]),
+            ("editor.numberedList", &["Ctrl+Shift+7"]),
+            ("editor.bulletedList", &["Ctrl+Shift+8"]),
+            ("editor.quote", &["Ctrl+Shift+9"]),
+            ("editor.indent", &["Ctrl+]"]),
+            ("editor.outdent", &["Ctrl+["]),
+            ("editor.clearFormatting", &["Ctrl+\\"]),
+        ] {
+            assert_eq!(keys(&map, action), expected, "{action}");
+        }
+        assert_eq!(keys(&map, "mail.delete")[0], "#");
+        // Keys that do something else in Gmail (back to the list, a reply in a new window) and
+        // that Hyperbox has no action for.
+        for free in ["U", "Shift+R"] {
+            assert!(
+                map.check("mail.details", free).is_ok(),
+                "{free} runs nothing"
+            );
+        }
     }
 }

@@ -100,7 +100,13 @@ Item {
                   check(test.paletteKey("newEvent") === "B", "New event is B, got " + test.paletteKey("newEvent"))
                   Keymap.setPreset("hyperbox")
                   check(test.paletteKey("newEvent") === "N", "and N again in Hyperbox, got " + test.paletteKey("newEvent"))
-              } }
+                  check(Keymap.setPreset("gmail"), "a third preset")
+                  const shell = test.shellOf(main.contentItem)
+                  const keysOf = action => test.shortcutsOf(shell, action).map(s => Array.from(s.sequences).join()).join(" / ")
+                  check(keysOf("mail.selectAll") === "*, A,Ctrl+A", "Select all takes Gmail's two-step key, got " + keysOf("mail.selectAll"))
+                  check(keysOf("mail.toggleRead") === "Shift+U,Shift+I", "so does Mark as read, got " + keysOf("mail.toggleRead"))
+              } },
+            { what: "Gmail is written too", until: () => keyboard.value("preset", "") === "gmail" }
         ]
     }
 }

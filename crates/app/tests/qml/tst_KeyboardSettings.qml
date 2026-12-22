@@ -14,7 +14,8 @@ import "../../../ui/tests/support/reveal.js" as Scroll
 // searches by pressed keys, and Clear search keeps a key that found nothing waiting; Reset all
 // asks, removes every key of one's own, and Undo brings them back. The preset: the arrows and Enter
 // pick Superhuman; a key of one's own that it needs is listed first, Cancel changes nothing, Switch
-// sets it aside, and Undo puts both back.
+// sets it aside, and Undo puts both back. Gmail is the third: its names fit in the row, also in the
+// narrowest window with the larger text.
 Item {
     id: test
     readonly property bool busy: driver.busy
@@ -52,7 +53,19 @@ Item {
     function removeX(action, keys) {
         return findBy(row(action), c => c.isPart === true && c.keysText === keys)?.removeButton ?? null
     }
-    function presetOption(id) { return findBy(page.presetControl, c => c.modelData?.value === id) }
+    // The preset's control is inside its row, with its whole name.
+    function presetFits() {
+        const trigger = page.presetControl.trigger
+        const row = findBy(page, c => c.title === "Preset" && c.stacked !== undefined)
+        const right = trigger.mapToItem(row, trigger.width, 0).x
+        if (right > row.width - 16) return "the control ends at " + right + " in a row of " + row.width
+        const name = findBy(trigger, c => c.text === Keymap.presets.find(p => p.id === Keymap.preset).name)
+        if (name.truncated) return name.text + " has " + name.width + " of " + name.implicitWidth
+        return ""
+    }
+    readonly property bool presetsOpen: page?.presetControl.list?.opened ?? false
+    readonly property bool presetsClosed: page !== null && !page.presetControl.list?.visible && page.presetControl.trigger.activeFocus
+    function presetOption(id) { return findBy(page.presetControl.list.contentItem, c => c.modelData?.value === id) }
     function line(action) { return row(action).words.recorderLine(row(action).recorder.status, action, row(action).recorder.presses) }
     TestEvent { id: events }
 
@@ -193,9 +206,27 @@ Item {
                   check(test.hints("mail.goStarred") === '["G S","G G"]', "Go to Starred has its key again")
                   // With no key it needs, the preset changes at once: G E is its Go to Archive too.
                   check(Keymap.add("mail.goArchive", "G,E").ok, "a key of one's own that Superhuman has for the same action")
-                  test.presetOption("hyperbox").forceActiveFocus(Qt.TabFocusReason)
-                  test.key(Qt.Key_Right)
-                  check(Keymap.preset === "hyperbox", "an arrow only moves the focus")
+                  // macOS moves Tab to a button only with its own keyboard navigation on.
+                  check(test.page.presetControl.trigger.activeFocusOnTab, "Tab can reach the preset")
+                  test.page.presetControl.trigger.forceActiveFocus(Qt.TabFocusReason)
+                  test.key(Qt.Key_Down)
+              } },
+            { what: "an arrow opens the presets", until: () => test.presetsOpen,
+              then: () => {
+                  test.key(Qt.Key_Down)
+                  check(test.page.presetControl.list.currentIndex === 1, "an arrow moves to Superhuman")
+                  check(Keymap.preset === "hyperbox", "and picks nothing")
+                  test.key(Qt.Key_Escape)
+              } },
+            { what: "Esc closes them", until: () => test.presetsClosed,
+              then: () => {
+                  check(Keymap.preset === "hyperbox", "with no change")
+                  check(test.settings.visible, "and Settings stays")
+                  test.key(Qt.Key_Return)
+              } },
+            { what: "Enter opens them", until: () => test.presetsOpen,
+              then: () => {
+                  test.key(Qt.Key_Down)
                   test.key(Qt.Key_Return)
               } },
             { what: "Enter picks Superhuman, with a toast", until: () => Keymap.preset === "superhuman" && test.page.toast.opened,
@@ -208,10 +239,19 @@ Item {
                   check(test.page.resetList.some(l => l.text === "Go to Archive" && l.presses.join(" ") === "G E"), "Reset all lists the one that is built in now")
                   test.click(test.page.toast.actionItem)
               } },
-            { what: "Undo takes the preset back", until: () => Keymap.preset === "hyperbox" && test.presetOption("hyperbox").activeFocus && !test.page.toast.visible,
+            { what: "Undo takes the preset back", until: () => Keymap.preset === "hyperbox" && test.presetsClosed && !test.page.toast.visible,
               then: () => {
                   check(Keymap.add("app.commandPalette", "Ctrl+Shift+P").ok, "a key that Superhuman's Pop out needs")
-                  test.click(test.presetOption("superhuman"))
+                  test.key(Qt.Key_Return)
+              } },
+            { what: "the presets open for a clash", until: () => test.presetsOpen,
+              then: () => {
+                  for (const k of [Qt.Key_Down, Qt.Key_Down, Qt.Key_Up]) {
+                      test.key(k)
+                      check(!test.page.presetDialog.visible, "the arrows ask nothing")
+                  }
+                  check(test.page.presetControl.list.currentIndex === 1, "they are on Superhuman")
+                  test.key(Qt.Key_Return)
               } },
             { what: "a clash asks first", until: () => test.page.presetDialog.opened,
               then: () => {
@@ -222,12 +262,14 @@ Item {
                   check(test.findBy(dialog.contentItem, c => c.text === "Command palette: Pop out uses this key") !== null, "it names the key's action and what takes it")
                   test.key(Qt.Key_Escape)
               } },
-            { what: "Esc changes nothing", until: () => !test.page.presetDialog.visible && test.presetOption("hyperbox").activeFocus,
+            { what: "Esc changes nothing", until: () => !test.page.presetDialog.visible && test.presetsClosed,
               then: () => {
                   check(Keymap.preset === "hyperbox" && test.page.ownCount === 7, "the preset and the keys are as before")
                   check(test.settings.visible, "Esc did not close Settings")
-                  test.click(test.presetOption("superhuman"))
+                  test.click(test.page.presetControl.trigger)
               } },
+            { what: "a click opens the presets", until: () => test.presetsOpen,
+              then: () => test.click(test.presetOption("superhuman")) },
             { what: "it asks again", until: () => test.page.presetDialog.opened,
               then: () => test.click(test.button(test.page.presetDialog.contentItem, qsTr("Switch"))) },
             { what: "Switch sets the key aside", until: () => Keymap.preset === "superhuman" && test.page.toast.opened && !test.page.presetDialog.visible,
@@ -251,7 +293,34 @@ Item {
               then: () => {
                   check(/^Hyperbox removed .+, a key that was set aside$/.test(test.page.toast.message), "the toast, got " + test.page.toast.message)
                   check(!KeymapEngine.saved.includes("Ctrl+Shift+P"), "it is gone")
-              } }
+                  check(Keymap.add("mail.star", "A").ok, "a key that Gmail's Reply all needs")
+              } },
+            { what: "the old toast is gone", until: () => { test.page.toast.close(); return !test.page.toast.visible },
+              then: () => {
+                  check(test.presetFits() === "", "the preset fits, but " + test.presetFits())
+                  test.click(test.page.presetControl.trigger)
+              } },
+            { what: "Gmail is in the list", until: () => test.presetsOpen,
+              then: () => test.click(test.presetOption("gmail")) },
+            { what: "Gmail asks about its own clash", until: () => test.page.presetDialog.opened,
+              then: () => {
+                  const dialog = test.page.presetDialog
+                  check(dialog.title === "Switch to the Gmail keys?", "the title, got " + dialog.title)
+                  check(test.findBy(dialog.contentItem, c => c.text === "Star: Reply all uses this key") !== null, "it names what takes A")
+                  test.click(test.button(dialog.contentItem, qsTr("Switch")))
+              } },
+            { what: "Switch takes Gmail's keys", until: () => Keymap.preset === "gmail" && test.page.toast.opened && !test.page.presetDialog.visible,
+              then: () => {
+                  check(test.page.toast.message === "Hyperbox switched to the Gmail keys and set 1 key aside", "the toast, got " + test.page.toast.message)
+                  check(test.hints("mail.selectAll") === '["* A","Ctrl A"]', "Select all has Gmail's key, got " + test.hints("mail.selectAll"))
+                  test.page.resetAll()
+                  check(Keymap.preset === "gmail" && KeymapEngine.saved === "", "Reset all keeps the preset and takes the keys of one's own")
+                  main.width = main.minimumWidth
+                  Theme.textScale = 1.125
+              } },
+            // The mail behind Settings lays itself out again too: the test ends after that.
+            { what: "the narrowest window has the larger text", until: () => main.width === main.minimumWidth && test.page !== null && test.page.narrow && driver.waited > 300,
+              then: () => check(test.presetFits() === "", "the preset fits there too, but " + test.presetFits()) }
         ]
     }
 }

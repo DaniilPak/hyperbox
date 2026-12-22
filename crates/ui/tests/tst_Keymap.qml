@@ -8,7 +8,7 @@ import "support"
 // action beside its built-in one, shows in the hints and is saved; a clash, a built-in key and a
 // two-step key for a control are refused; a reset takes the person's keys away; a saved entry
 // that does not load is listed and kept; a change of preset moves the keys, their hints and the
-// shortcut sheet at once, and Undo moves them back with the keys it set aside.
+// shortcut sheet at once, and Undo moves them back with the keys it set aside; Gmail's keys run.
 Item {
     id: test
     width: 400
@@ -61,6 +61,11 @@ Item {
     KeyAction { action: "compose.popOut"; onActivated: test.log.push("popOut") }
     KeyAction { action: "compose.sendAndArchive"; onActivated: test.log.push("sendAndArchive") }
     KeyAction { action: "app.commandPalette"; onActivated: test.log.push("palette") }
+    KeyAction { action: "mail.reply"; onActivated: test.log.push("reply") }
+    KeyAction { action: "mail.replyAll"; onActivated: test.log.push("replyAll") }
+    KeyAction { action: "mail.toggleRead"; onActivated: test.log.push("read") }
+    KeyAction { action: "mail.selectAll"; onActivated: test.log.push("selectAll") }
+    KeyAction { action: "mail.open"; onActivated: test.log.push("open") }
     ShortcutSheet { id: sheet }
     IconButton { id: tip; x: 200; icon.name: "x"; text: "Pop out"; kbd: Keymap.hint("compose.popOut") }
     // The sheet's key for an action's row.
@@ -184,6 +189,22 @@ Item {
                   KeymapEngine.load(false, "superhuman", test.switched)
                   check(test.onlyPaletteAside(), "a restart after the change lists the same: " + JSON.stringify(Keymap.problems))
                   KeymapEngine.resetAll()
+              } },
+            { what: "Gmail's keys run, its two-step key too, and the hints show them", then: () => {
+                  check(ran(() => key(Qt.Key_A)) === "" && ran(() => key(Qt.Key_U)) === "read", "Superhuman: A does nothing and U marks as read, got " + test.log)
+                  check(Keymap.setPreset("gmail") && test.savedPreset === "gmail", "it is in use and saved, got " + test.savedPreset)
+                  check(ran(() => key(Qt.Key_A)) === "replyAll", "A replies to all, got " + test.log)
+                  check(ran(() => key(Qt.Key_R)) === "reply", "R replies, got " + test.log)
+                  check(ran(() => key(Qt.Key_R, Qt.ShiftModifier)) === "", "Shift R does nothing, got " + test.log)
+                  check(ran(() => key(Qt.Key_O)) === "open" && ran(() => key(Qt.Key_Return)) === "open", "O opens, as Enter does, got " + test.log)
+                  check(ran(() => key(Qt.Key_U, Qt.ShiftModifier)) === "read" && ran(() => key(Qt.Key_I, Qt.ShiftModifier)) === "read", "Shift U and Shift I mark, got " + test.log)
+                  check(ran(() => key(Qt.Key_U)) === "", "U does nothing, got " + test.log)
+                  // A layout takes the Shift of * itself, so the shortcut gets the key without it.
+                  check(ran(() => { key(Qt.Key_Asterisk); key(Qt.Key_A) }) === "selectAll", "* then A selects all, and does not reply, got " + test.log)
+                  check(test.sheetKey("Reply all") === "A" && test.sheetKey("Mark as read or unread") === "Shift U", "the shortcut sheet follows, got " + test.sheetKey("Reply all"))
+                  check(Keymap.hint("mail.selectAll") === "* A", "the two-step key's hint, got " + Keymap.hint("mail.selectAll"))
+                  check(Keymap.undo() && Keymap.preset === "superhuman", "Undo goes back to Superhuman, not to the default, got " + Keymap.preset)
+                  KeymapEngine.load(false, "", "")
               } }
         ]
     }

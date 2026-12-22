@@ -263,7 +263,11 @@ mod tests {
         assert_eq!(table["preset"], "hyperbox");
         assert_eq!(
             table["presets"],
-            json!([{ "id": "hyperbox", "name": "Hyperbox" }, { "id": "superhuman", "name": "Superhuman" }])
+            json!([
+                { "id": "hyperbox", "name": "Hyperbox" },
+                { "id": "superhuman", "name": "Superhuman" },
+                { "id": "gmail", "name": "Gmail" },
+            ])
         );
         assert_eq!(
             table["actions"]["compose.popOut"]["hints"][0],
