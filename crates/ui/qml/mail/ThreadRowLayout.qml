@@ -18,8 +18,10 @@ T.ItemDelegate {
 
     // .hb-thread: grid-template-columns 14px 20px 112px minmax(0, 1fr) auto; column-gap 8px.
     // .hb-thread--comfortable: 14px 32px minmax(0, 1fr) auto; column-gap 10px.
+    // A `wide` list gives the sender 180 px (artboard LayoutFull).
+    property bool wide: false
     readonly property int leadWidth: 14
-    readonly property int senderWidth: 112
+    readonly property int senderWidth: wide ? 180 : 112
     readonly property int avatarSize: comfortable ? 32 : 20
     readonly property int timeWidth: 38
 

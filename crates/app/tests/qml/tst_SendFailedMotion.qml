@@ -49,6 +49,12 @@ Item {
         }
         return null
     }
+    // The refused card, its note faded in (at its start the note is there at opacity 0) and the page
+    // at its end.
+    function noted() {
+        const card = cardOf(sent)
+        return card?.status === "failed" && control(card, "Edit") !== null && Math.abs(flick.contentY - endOfPage()) < 1
+    }
     function endOfPage() { return Math.max(flick.originY, flick.originY + flick.contentHeight - flick.height) }
 
     property var log: []
@@ -94,15 +100,14 @@ Item {
                   test.sent = test.newest()
                   Composer.retry(test.sent.outbox)
               } },
-            { what: "the server refuses it: the card says Not sent, with its note", timeout: 8000,
-              until: () => test.cardOf(test.sent)?.status === "failed" && !test.cards.busy && test.log.includes("restate@" + test.sent.key),
+            { what: "the server refuses it: the card says Not sent, with its note, and the reader keeps its end", timeout: 8000,
+              until: () => test.noted() && !test.cards.busy && test.log.includes("restate@" + test.sent.key),
               then: () => {
                   test.card = test.cardOf(test.sent)
                   test.check(test.card.edge === "failed", "the failed edge, got " + test.card.edge)
                   test.check(test.card.banner !== null, "the note shows")
                   test.check(test.card.opacity === 1 && JSON.stringify(test.card.pinned) === "{}", "the card shows its record")
                   test.check(test.control(test.card, "Try again") !== null, "the note offers Try again")
-                  test.check(Math.abs(test.flick.contentY - test.endOfPage()) < 1, "the reader kept its end as the note came")
                   const edit = test.control(test.card, "Edit")
                   test.check(edit !== null, "the note offers Edit")
                   test.editAt = Date.now()
@@ -130,7 +135,7 @@ Item {
                   Composer.retry(test.sent.outbox)
               } },
             { what: "refused again", timeout: 8000,
-              until: () => test.cardOf(test.sent)?.status === "failed" && !test.cards.busy && test.log.includes("restate@" + test.sent.key),
+              until: () => test.noted() && !test.cards.busy && test.log.includes("restate@" + test.sent.key),
               then: () => {
                   // A slow fade (800 ms), so a loaded machine's steps catch it.
                   test.click(test.control(test.cardOf(test.sent), "Edit"))

@@ -13,7 +13,17 @@ AppFrame {
 
     // Islands: the list and the reader are islands on the chrome, beside the sidebar.
     islands: Theme.islands && !compact
-    island: [pane, addedPane, summaryPane].find(p => p.visible) ?? null
+    island: [pane, addedPane, summaryPane, outboxReader].find(p => p.visible) ?? null
+
+    // Settings › Appearance › Layout, where the thread pane sits: right (beside the list) or
+    // bottom (under it). Main.qml keeps it.
+    property string readingPane: "right"
+    signal readingPaneRequested(string value)
+    // The pane is open or closed as the person left it, the same for right and bottom.
+    property bool paneOpen: true
+    // Full view, a toggle in the pane (PaneButtons) for either layout: the list has the window,
+    // and each thread opens in its place, as in a compact window.
+    property bool fullView: false
 
     readonly property alias readerActions: actions
     readonly property alias messageStack: pane.stack
@@ -146,15 +156,16 @@ AppFrame {
 
     // Multi-select (Hyperbox UI ActionBar README): the checked threads (see
     // ThreadListModel selectionJson). While some are checked, J and K move only the keyboard
-    // cursor and the reader beside the list shows the summary; Enter opens the cursor's thread
-    // (`openedThread`). A compact window has no summary: its reader page shows only a thread.
+    // cursor and the open thread pane shows the summary; Enter opens the cursor's thread
+    // (`openedThread`). With one page at a time there is no summary: the reader page shows only a
+    // thread.
     readonly property var selection: JSON.parse(inbox.selectionJson || "{}")
     readonly property bool selecting: inbox.checkedCount > 0 && !draftsView
     property real openedThread: -1
     readonly property bool summaryWanted: selecting && openedThread !== currentThread
-    readonly property bool showSummary: summaryWanted && !compact
-    // A compact window's reader page: its thread is the target of the keys, whatever is checked.
-    readonly property bool readerPaged: compact && page === 2
+    readonly property bool showSummary: summaryWanted && !paged && paneOpen
+    // The reader page: its thread is the target of the keys, whatever is checked.
+    readonly property bool readerPaged: paged && page === 2
     // The thread the reader last showed: it comes back when the checks clear.
     property real heldThread: -1
     onOpenedThreadChanged: if (openedThread >= 0) heldThread = openedThread
@@ -164,7 +175,7 @@ AppFrame {
             if (readerPaged) showPage(1)
             return
         }
-        const row = !compact && list.currentIndex >= 0 && openedThread !== currentThread ? inbox.rowOf(heldThread) : -1
+        const row = !paged && paneOpen && list.currentIndex >= 0 && openedThread !== currentThread ? inbox.rowOf(heldThread) : -1
         openedThread = -1
         heldThread = -1
         if (row >= 0) {
@@ -263,6 +274,7 @@ AppFrame {
 
     ListViewOptions {
         id: listOptions
+        parent: root
         shell: root
         model: inbox
         pane: list
@@ -342,8 +354,12 @@ AppFrame {
         chosenThread = thread
         readSoon()
     }
+    // The arrows, J and K: the thread they show is the person's choice. With no reader on screen
+    // (the list page, a closed pane) only the cursor moves.
     function cursorMoved() {
-        if (!draftsView) choose(currentThread)
+        if (draftsView || !readerSlot) return
+        if (selecting && readerPaged) openedThread = currentThread
+        choose(currentThread)
     }
     // Only the first use counts: a thread marked unread again stays unread while the person goes on.
     function readerUsed() {
@@ -388,7 +404,7 @@ AppFrame {
         if (removal) return
         const ids = rows.map(r => r.id)
         const at = ids.map(id => inbox.rowOf(id)).filter(i => i >= 0)
-        let next = !compact && inbox.rowOf(heldThread) >= 0 && !ids.includes(heldThread) ? heldThread : -1
+        let next = !paged && paneOpen && inbox.rowOf(heldThread) >= 0 && !ids.includes(heldThread) ? heldThread : -1
         for (let i = Math.max(...at) + 1; i < list.listView.count && next < 0; i++)
             if (!ids.includes(inbox.threadId(i))) next = inbox.threadId(i)
         for (let i = Math.min(...at) - 1; i >= 0 && next < 0; i--)
@@ -511,7 +527,7 @@ AppFrame {
         showSelected()
     }
     function showSelected() {
-        if (compact) showPage(1)
+        if (paged) showPage(1)
         list.listView.forceActiveFocus()
     }
     // Enter opens the cursor's thread; the checks and the bar stay.
@@ -567,12 +583,12 @@ AppFrame {
         thread: root.currentThread
         readerShows: root.readerOnScreen
     }
-    // The pane in the reader's place now: the bar and the toast sit over it.
-    // In a compact window the list page holds them too (artboard MultiSelectNarrow).
-    readonly property Item readerArea: compact && page === 1 ? list : compact && page === 0 ? navColumn
-        : addedPane.visible ? addedPane : summaryPane.visible ? summaryPane : pane
-    // The reader's place shows: always beside the list, or as the compact reader page.
-    readonly property bool readerSlot: !compact || page === 2
+    // The pane in the reader's place now: the bar and the toast sit over it. The list holds them
+    // where it is alone (artboards MultiSelectNarrow, LayoutPane).
+    readonly property Item readerArea: compact && page === 0 ? navColumn : !readerSlot ? list
+        : addedPane.visible ? addedPane : summaryPane.visible ? summaryPane : outboxReader.visible ? outboxReader : pane
+    // The reader's place shows: as the open pane, or as the reader page.
+    readonly property bool readerSlot: paged ? page === 2 : paneOpen
     readonly property bool addedWanted: showAdded || showPick || showWaiting
     ActionBar {
         id: actionBar
@@ -630,6 +646,7 @@ AppFrame {
         parent: root
         threadId: root.currentThread
         showDraftThread: (account, thread) => root.showDraftThread(account, thread)
+        showOpenThread: () => root.showOpenThread()
         message: root.newestSent?.id ?? -1
         threadMessages: root.allMessages.map(m => m.id).concat(messageStack.outgoing.map(o => o.messageId))
         keyTarget: () => messageStack.keyTarget()
@@ -706,11 +723,11 @@ AppFrame {
     }
     // View on the Sent pill: Sent of the send's account opens and syncs now (a person's refresh),
     // and the send's copy is selected once its row is listed. Until then a skeleton row holds its
-    // place at the top of the list, 10 s at most. A compact window shows the list, then the copy.
+    // place at the top of the list, 10 s at most. With one page at a time the list shows, then the copy.
     property var viewing: null
     function viewSent(record) {
         go(record.account, "sent", "")
-        if (compact) showPage(1)
+        if (paged) showPage(1)
         // The copy's row is the one to select, not the newest row.
         pickFirst = false
         // The rows of the last mailbox stay until Sent is read: the copy's thread can be one of
@@ -730,7 +747,7 @@ AppFrame {
         list.currentIndex = row
         choose(currentThread)
         list.listView.positionViewAtIndex(row, ListView.Contain)
-        if (compact) showPage(2)
+        openReader()
     }
     Timer {
         id: viewSentEnd
@@ -850,12 +867,21 @@ AppFrame {
     }
     readonly property var outboxMessage: outboxView && list.currentIndex >= 0 && list.currentIndex < outboxRows.count
         ? outboxItems.find(m => m.id === outboxRows.get(list.currentIndex).outboxId) ?? null : null
+    // The open thread, for a reply that starts from the list page or with the pane closed. The box
+    // takes its focus next, so nothing moves first.
+    function showOpenThread() {
+        if (readerSlot) return
+        openReader(false)
+        readCursor()
+    }
     property real draftReaderThread: -1
     function showDraftThread(account, thread) {
         if (thread <= 0 || !accounts.some(a => a.id === account)) return false
-        if (currentThread === thread) return true
-        if (!draftsView || (scope >= 0 && scope !== account)) go(account, "drafts", "")
-        draftReaderThread = thread
+        if (currentThread !== thread) {
+            if (!draftsView || (scope >= 0 && scope !== account)) go(account, "drafts", "")
+            draftReaderThread = thread
+        }
+        openReader()
         return true
     }
     DraftListModel {
@@ -887,6 +913,8 @@ AppFrame {
         if (compact || scope !== account || mailbox !== key || folder !== folderName || query)
             navigation.leaving()
         setMailbox(account, key, folderName)
+        // The sidebar stays beside a full reader page: a mailbox chosen there shows its list.
+        if (readerPaged) showPage(1)
     }
     function setMailbox(account, key, folderName, revealAccount = true) {
         pendingThread = -1
@@ -926,6 +954,7 @@ AppFrame {
         go(account, "inbox", "")
         pendingThread = thread
         if (chosen && thread >= 0) choose(thread)
+        if (thread >= 0) openReader()
     }
     function selectPendingThread() {
         if (pendingThread < 0) return false
@@ -938,6 +967,8 @@ AppFrame {
         }
         if (inbox.loadMoreCached()) return true
         pendingThread = -1
+        // The thread is not there: the list, not a page with another thread.
+        if (readerPaged) showPage(1)
         return false
     }
 
@@ -1015,34 +1046,54 @@ AppFrame {
     readonly property string widthClass: frameWidth >= Theme.widthExpanded ? "expanded"
         : frameWidth >= Theme.widthMedium ? "medium" : "compact"
     readonly property bool compact: widthClass === "compact"
-    // The middle of the action row at the window's top-right corner, from the window's top, where
-    // it is not the reader toolbar's (Main lines the app's window buttons up with it): a compact
-    // window's list page. -1 elsewhere.
-    readonly property real cornerActionsCenter: compact && page === 1 ? list.y + list.actionsCenter : -1
+    // The least height of the pane under the list. A window with no room for it and the list's
+    // header, footer and 4 rows shows one page at a time.
+    readonly property int belowMinimumHeight: 240
+    readonly property bool tooLow: readingPane === "bottom" && height < belowMinimumHeight + 120
+        + 4 * (density === "comfortable" ? Theme.rowComfortable : Theme.rowCompact)
+    // The list and the reader take turns in one place.
+    readonly property bool paged: compact || fullView || tooLow
+    readonly property bool fullViewAvailable: !compact && !tooLow
+    readonly property bool below: !paged && readingPane === "bottom"
+    readonly property bool beside: !paged && readingPane === "right"
+    // The list reaches the window's top-right corner, where the app's window buttons sit.
+    readonly property bool listAtCorner: paged ? page === 1 : below || !paneOpen
+    // The middle of the action row at that corner, from the window's top, where it is not the
+    // reader toolbar's (Main lines the window buttons up with it): the list's. -1 elsewhere.
+    readonly property real cornerActionsCenter: listAtCorner ? list.y + list.actionsCenter : -1
     readonly property bool docked: widthClass === "expanded"
     // Under rail-width + list-width-min + reader-width-min (1048 px), plus sidebar-width while the
     // sidebar docks open (1288 px), the list and the reader may go to their tight widths, and the
     // reader padding to 24 px. The docked sidebar counts: width-expanded (1212 px) leaves out the
-    // rail, and from there to 1288 px the reader ran past the window's edge.
-    readonly property bool tight: frameWidth < Theme.railWidth + (docked && sidebarExpanded ? Theme.sidebarWidth : 0) + Theme.listWidthMin + Theme.readerWidthMin
-    readonly property real readerMinimumWidth: compact ? 0 : tight ? Theme.readerWidthTight : Theme.readerWidthMin
+    // rail, and from there to 1288 px the reader ran past the window's edge. Only a list beside
+    // the reader counts, also while the pane is closed: the sidebar keeps its width then.
+    readonly property bool tight: compact || frameWidth < Theme.railWidth + (docked && sidebarExpanded ? Theme.sidebarWidth : 0) + (beside ? Theme.listWidthMin : 0) + Theme.readerWidthMin
+    readonly property real readerMinimumWidth: !beside ? 0 : tight ? Theme.readerWidthTight : Theme.readerWidthMin
     readonly property real windowMinimumWidth: Theme.widthCompact
 
-    // The compact nav stack: 0 Mailboxes (the sidebar), 1 the list, 2 the thread. Wider classes
-    // show every page; the page is kept, so a change of class keeps the place.
+    // The nav stack while `paged`: 1 the list, 2 the thread, and in a compact window 0 Mailboxes
+    // (the sidebar). Else every page shows; the page is kept, so a change of class or layout keeps
+    // the place.
     property int page: 1
     onPageChanged: if (page > 0) lastMailPage = page
     readonly property Item pageItem: [navColumn, list, readerArea][page]
     // The reader is on screen: it may mark the thread read.
-    readonly property bool readerOnScreen: mailContentActive && readingVisible && (!compact || page === 2)
+    readonly property bool readerOnScreen: mailContentActive && readingVisible && readerSlot
     onDockedChanged: if (docked && overlay.visible) overlay.close()
-    onCompactChanged: {
+    onCompactChanged: arrange()
+    onPagedChanged: arrange()
+    // The page after a change of class or layout. The thread page only for a thread the person
+    // opened, not for one that Hyperbox opened by itself.
+    function arrange() {
         stackMotion.stop()
-        if (compact) {
-            if (overlay.opened) page = 0
-            else if (!navigation.hasCompactPage) page = currentThread >= 0 && !summaryWanted ? 2 : 1
-            overlay.close()
-        }
+        if (compact && overlay.opened) {
+            page = 0
+            navigation.hasPage = true
+        } else if (paged && !navigation.hasPage) page = paneOpen && currentThread >= 0 && chosenThread === currentThread && !summaryWanted ? 2 : 1
+        // The thread page of a window that was narrow stays on screen in the pane.
+        else if (!paged && navigation.hasPage && page === 2) paneOpen = true
+        else if (!compact && page === 0) page = lastMailPage
+        if (compact) overlay.close()
         Qt.callLater(keepFocus)
     }
     // A change of class can hide the item with the focus: the page's own item takes it.
@@ -1053,7 +1104,7 @@ AppFrame {
     // F6 and Shift F6 (sidebar.md "Keys"): the focus moves sidebar → list → reader and round.
     function focusRegion(step) {
         const nav = docked && sidebarExpanded ? sidebar : appRail
-        const regions = (nav ? [nav] : []).concat([list]).concat(pane.visible && currentThread >= 0 ? [pane] : [])
+        const regions = (nav ? [nav] : []).concat(list.visible ? [list] : []).concat(pane.visible && currentThread >= 0 ? [pane] : [])
         const here = regions.findIndex(r => inside(Window.activeFocusItem, r))
         const next = regions[(here + step + regions.length) % regions.length]
         if (next === list) list.listView.forceActiveFocus(Qt.TabFocusReason)
@@ -1064,27 +1115,130 @@ AppFrame {
     KeyAction { action: "app.focusPrevious"; enabled: root.mailKeys && !root.compact; onActivated: root.focusRegion(-1) }
     function focusPage(reason = Qt.TabFocusReason) {
         if (page === 0 && compact) sidebar.focusDestination(reason)
-        else if (page === 2 && compact) pane.flickable.forceActiveFocus(reason)
+        else if (readerPaged) pane.flickable.forceActiveFocus(reason)
         else list.listView.forceActiveFocus(reason)
     }
-    // Push or pop to `to` (compact). The new page shows at once under the motion layer, so input
+    // Push or pop to `to` (while `paged`). The new page shows at once under the motion layer, so input
     // never waits for the animation.
     function showPage(to, reason = Qt.TabFocusReason) {
-        if (compact) navigation.hasCompactPage = true
+        if (paged) navigation.hasPage = true
         if (to === page) return
+        paneMotion.finish()
         const leaving = pageItem
         const pushing = to > page
         page = to
-        if (!compact) return
+        if (!paged) return
         if (Theme.motionScale > 0 && !stackMotion.dragging) stackMotion.run(leaving, pageItem, pushing)
         focusPage(reason)
+    }
+    // Shows the reader: its page, or the pane.
+    function openReader(moving = true) {
+        paneMotion.settle()
+        if (paged) showPage(2)
+        else if (!paneOpen) paneMotion.run(true, () => paneOpen = true, moving)
+    }
+    function closePane() {
+        paneMotion.run(false, () => {
+            // A thread opened from a selection closes with it: the selection stays.
+            openedThread = -1
+            navigation.hasPage = false
+            page = 1
+            paneOpen = false
+            Qt.callLater(keepFocus)
+        })
+    }
+    // The thread at the cursor is the person's choice: it shows, also from a selection.
+    function readCursor() {
+        if (draftsView || currentThread < 0) return
+        if (selecting && paged) openedThread = currentThread
+        choose(currentThread)
+    }
+    // The pane's first button: Close pane, or Back to list.
+    function leaveReader() { paneMotion.settle(); paged ? navigation.back() : closePane() }
+    // F8. One page at a time: from the thread to the list, and back to the thread.
+    function togglePane() {
+        paneMotion.settle()
+        if (!paged) {
+            if (paneOpen) closePane()
+            else {
+                openReader()
+                readCursor()
+            }
+        } else if (page === 2) navigation.back()
+        else if (page === 1 && (currentThread >= 0 || outboxMessage !== null)) {
+            navigation.leaving(currentThread)
+            openReader()
+            readCursor()
+        }
+    }
+    // The pane's Full view button, Shift F8. A thread in the pane takes the list's place, and goes
+    // back to the pane; from the list page the pane comes back as it was.
+    function toggleFullView() {
+        paneMotion.settle()
+        if (!fullViewAvailable) return
+        if (fullView) {
+            const threadShows = page === 2
+            paneMotion.run(false, () => {
+                if (threadShows) paneOpen = true
+                navigation.hasPage = false
+                fullView = false
+            })
+            return
+        }
+        const threadShows = paneOpen && !showSummary && !addedWanted && (currentThread >= 0 || outboxMessage !== null)
+        paneMotion.run(threadShows, () => {
+            navigation.hasPage = true
+            page = threadShows ? 2 : 1
+            fullView = true
+        })
+        if (threadShows) readCursor()
+    }
+    // A layout chosen in Settings or the palette, also the one in use: its pane shows, open.
+    function chooseLayout(value) {
+        paneMotion.finish()
+        if (!compact) navigation.hasPage = false
+        fullView = false
+        paneOpen = true
+        readingPaneRequested(value)
+    }
+    // The palette's commands for the pane. A compact window has none.
+    function paneItems() {
+        if (compact) return []
+        const items = [readerSlot
+            ? {id: "togglePane", label: paged ? qsTr("Back to list") : qsTr("Close pane"), icon: paged ? "chevron-left" : "x", kbd: Keymap.hint("mail.togglePane"), run: () => togglePane()}
+            : {id: "togglePane", label: paged ? qsTr("Open thread") : qsTr("Open pane"), icon: "sidebar", kbd: Keymap.hint("mail.togglePane"), run: () => togglePane()}]
+        if (fullViewAvailable) items.push({id: "toggleFullView", label: fullView ? qsTr("Exit full view") : qsTr("Full view"), icon: fullView ? "minimize" : "maximize",
+                                           kbd: Keymap.hint("mail.toggleFullView"), run: () => toggleFullView()})
+        items.push(readingPane === "right"
+            ? {id: "layoutBottom", label: qsTr("Show the thread below the list"), icon: "sidebar", run: () => chooseLayout("bottom")}
+            : {id: "layoutRight", label: qsTr("Show the thread beside the list"), icon: "sidebar", run: () => chooseLayout("right")})
+        return items
+    }
+    // They also work in the reply box and in the search field: neither key types.
+    readonly property bool paneKeys: visible && mailContentActive && !overlay.visible && !actions.menusOpen && !globalMenusOpen
+        && !compose.sheet.visible && !messageStack.senderOpen
+    KeyAction { action: "mail.togglePane"; enabled: root.paneKeys; onActivated: root.togglePane() }
+    KeyAction { action: "mail.toggleFullView"; enabled: root.paneKeys && root.fullViewAvailable; onActivated: root.toggleFullView() }
+    PaneMotion {
+        id: paneMotion
+        parent: root
+        // Over the pages' place, as stackMotion.
+        anchors { fill: parent; leftMargin: navColumn.width; topMargin: root.islandGap; bottomMargin: root.islandGap; rightMargin: root.islandGap }
+        z: 3
+        color: root.color
+        list: root.listPane
+        reader: root.readerSlot ? root.readerArea : null
+        vertical: root.readingPane === "bottom"
+        able: root.visible && root.mailContentActive && !root.compact
+        islands: root.islands
+        gap: root.islandGap
     }
     MailNavigation {
         id: navigation
         shell: root
     }
     // NavRouter's surface: the side buttons and Alt+Left/Right.
-    readonly property bool canNavigateBack: navigation.available && navigation.canBack && (!compact || !selecting || page === 2)
+    readonly property bool canNavigateBack: navigation.available && navigation.canBack && (!paged || !selecting || page === 2)
     readonly property bool canNavigateForward: navigation.available && navigation.canForward
     function navigateBack() { if (navigation.available) navigation.back() }
     function navigateForward() { if (navigation.available) navigation.forward() }
@@ -1105,7 +1259,7 @@ AppFrame {
         stack: stackMotion
     }
     function mailLocation(thread = pendingThread >= 0 ? pendingThread : currentThread) {
-        const destination = compact || navigation.hasCompactPage ? page : thread >= 0 && !showSummary ? 2 : 1
+        const destination = paged || navigation.hasPage ? page : paneOpen && thread >= 0 && !showSummary ? 2 : 1
         return { account: scope, key: mailbox, folder, thread, page: destination,
                  text: list.search.text, chips: list.search.chips.slice() }
     }
@@ -1123,7 +1277,7 @@ AppFrame {
         const same = scope === target.account && mailbox === target.key && folder === target.folder
             && list.search.text === target.text && JSON.stringify(list.search.chips) === JSON.stringify(target.chips)
         pendingThread = -1
-        if (same && ((compact && target.page !== 2) || restoreReader(target.thread))) {
+        if (same && ((paged && target.page !== 2) || restoreReader(target.thread))) {
             showPage(target.page)
             return
         }
@@ -1140,21 +1294,21 @@ AppFrame {
         if (thread < 0) return
         const previous = pendingThread >= 0 ? pendingThread : inbox.threadId(previousIndex)
         pendingThread = -1
-        if (compact || previous !== thread) navigation.leaving(previous)
-        if (compact) showPage(2)
+        if (paged || previous !== thread) navigation.leaving(previous)
+        openReader()
     }
     // The thread on the reader page left the list (archive, delete, move): back to the list,
     // where the cursor is on the next thread.
     property real pagedThread: -1
     function followThread() {
-        if (compact && page === 2 && pendingThread < 0 && pagedThread >= 0 && pagedThread !== currentThread
+        if (readerPaged && pendingThread < 0 && pagedThread >= 0 && pagedThread !== currentThread
                 && (currentThread < 0 || (!draftsView && inbox.rowOf(pagedThread) < 0)))
             showPage(1)
         pagedThread = currentThread
     }
     Shortcut {
         sequence: "Escape"
-        enabled: navigation.available && root.compact && root.page > 0 && (!root.selecting || root.page === 2)
+        enabled: navigation.available && navigation.backToParent && (!root.selecting || root.page === 2)
         onActivated: navigation.back()
     }
 
@@ -1169,10 +1323,14 @@ AppFrame {
     Rectangle {
         id: stackMotion
         parent: root
-        anchors.fill: parent
+        // Over the pages' place: beside the docked sidebar, and in islands on the pages' island.
+        anchors { fill: parent; leftMargin: root.compact ? 0 : navColumn.width; topMargin: root.islandGap; bottomMargin: root.islandGap; rightMargin: root.islandGap }
         z: 3
         visible: motion.running || dragging || settleDrag.running
-        color: Theme.canvas
+        color: root.color
+        clip: !root.compact
+        readonly property color ground: root.islands ? Theme.island : Theme.canvas
+        readonly property real corner: root.islands ? Theme.radiusMd : 0
         property bool pushing: true
         readonly property real offset: Theme.motionScale > 0 ? Theme.pushOffset : 0
         // A swipe moves the stills; showPage runs no motion meanwhile.
@@ -1192,6 +1350,7 @@ AppFrame {
                 return x
             }
             if (Theme.motionScale === 0) return 0
+            paneMotion.finish()
             motion.stop()
             dragging = true
             pushing = false
@@ -1278,7 +1437,8 @@ AppFrame {
             width: stackMotion.width
             height: stackMotion.height
             z: stackMotion.pushing ? 0 : 2
-            color: Theme.canvas
+            color: stackMotion.ground
+            radius: stackMotion.corner
             transform: Translate { id: oldMove }
             ShaderEffectSource {
                 id: oldShot
@@ -1297,7 +1457,8 @@ AppFrame {
             id: newPage
             width: stackMotion.width
             height: stackMotion.height
-            color: Theme.canvas
+            color: stackMotion.ground
+            radius: stackMotion.corner
             transform: Translate { id: newMove }
             ShaderEffectSource {
                 id: newShot
@@ -1374,7 +1535,7 @@ AppFrame {
     readonly property real sidebarChosenWidth: Math.max(Theme.sidebarWidthMin, Math.min(Theme.sidebarWidthMax, sidebarWidth))
     // A tight window narrows the reader so the layout fits, not to give the sidebar more room.
     readonly property real sidebarShownWidth: Math.min(sidebarChosenWidth, Math.max(Theme.sidebarWidth,
-        width - Theme.listWidthMin - (tight ? Theme.readerWidthMin : readerMinimumWidth)))
+        width - (beside ? Theme.listWidthMin : 0) - Theme.readerWidthMin))
     // The sidebar's width and its open accounts (S1: the account used last stays open).
     Settings {
         id: windowSettings
@@ -1383,6 +1544,8 @@ AppFrame {
         property var lastMailbox: ({})
         property alias sidebarExpanded: root.sidebarExpanded
         property alias sidebarWidth: root.sidebarWidth
+        property alias paneOpen: root.paneOpen
+        property alias fullView: root.fullView
         property string openAccounts: "{}"
         Component.onCompleted: {
             try { root.openAccounts = JSON.parse(openAccounts) } catch (e) {}
@@ -1410,6 +1573,10 @@ AppFrame {
         readonly property real navWidth: dockMotion.visualWidth
         // Compact: the Mailboxes page, full width (artboard NarrowRoot).
         visible: !root.compact || root.page === 0
+        Layout.row: 0
+        Layout.column: 0
+        // An empty second row would take a part of the height.
+        Layout.rowSpan: root.below && root.readerSlot ? 2 : 1
         Layout.fillHeight: true
         Layout.fillWidth: root.compact
         Layout.preferredWidth: root.compact ? -1 : navWidth
@@ -1675,11 +1842,13 @@ AppFrame {
         MenuItem { text: qsTr("Quit"); kbd: Keymap.hint("app.quit"); onTriggered: if (compose.mayQuit()) compose.quit() }
     }
 
-    // The list width people chose, kept between runs (settings.conf in the profile's home folder).
+    // The list width and height people chose, kept between runs (settings.conf in the profile's
+    // home folder).
     Settings {
         location: AppInfo.settingsFile
         category: "window"
         property alias listWidth: list.paneWidth
+        property alias listHeight: list.paneHeight
     }
 
     // Focus: Esc that the search field does not use (no query) and a click on an empty area move
@@ -1727,7 +1896,7 @@ AppFrame {
     function applySearch() { mailSearch.applySearch() }
     onQueryChanged: {
         pendingThread = -1
-        if (compact) navigation.next = []
+        if (paged) navigation.next = []
     }
     readonly property alias searchState: mailSearch.searchState
     // What the search covered on this computer: some bodies may not be here yet (old-mail.md
@@ -1776,13 +1945,22 @@ AppFrame {
         Layout.bottomMargin: root.islandGap
         Layout.rightMargin: root.islandGap
         // Compact: the list page, full width, with the way back to Mailboxes (artboard Narrow).
-        // Medium under 1024 px: it may go to list-width-tight.
-        visible: !root.compact || root.page === 1
-        Layout.minimumWidth: root.compact ? 0 : root.tight ? Theme.listWidthTight : Theme.listWidthMin
-        Layout.maximumWidth: root.compact ? Number.POSITIVE_INFINITY : list.chosenWidth
+        // Medium under 1024 px: it may go to list-width-tight. Full view and a closed pane: all
+        // the width beside the sidebar (artboards LayoutFull, LayoutPane).
+        visible: !root.paged || root.page === 1
+        Layout.row: 0
+        Layout.column: 1
+        readonly property bool readerBeside: root.beside && root.paneOpen
+        Layout.minimumWidth: !readerBeside ? 0 : root.tight ? Theme.listWidthTight : Theme.listWidthMin
+        Layout.maximumWidth: readerBeside ? list.chosenWidth : Number.POSITIVE_INFINITY
+        readerBelow: root.below && root.paneOpen
+        maximumHeight: root.height - 3 * root.islandGap - root.belowMinimumHeight
+        Layout.minimumHeight: readerBelow ? list.minimumHeight : 0
+        Layout.preferredHeight: readerBelow ? list.chosenHeight : -1
+        Layout.maximumHeight: readerBelow ? list.chosenHeight : Number.POSITIVE_INFINITY
         back: root.compact ? qsTr("Mailboxes") : ""
-        // A compact window's list page fills the window: the window buttons sit over its title.
-        cornerRoom: root.compact ? WindowFrame.buttonsRoom : 0
+        // At the window's corner the window buttons sit over its title.
+        cornerRoom: root.listAtCorner ? WindowFrame.buttonsRoom : 0
         onBackClicked: navigation.back()
         onThreadOpened: (index, previousIndex) => {
             // A click or Enter on a row (docs/adr/0026); the arrows move the cursor only.
@@ -1830,7 +2008,7 @@ AppFrame {
             function onContentHeightChanged() { list.nearEnd() }
             function onHeightChanged() { list.nearEnd() }
         }
-        resizable: !root.compact
+        resizable: readerBeside || readerBelow
         title: inbox.searching ? qsTr("Search") : root.mailboxTitle
         meta: inbox.searching ? (inbox.threadCount === 1 ? qsTr("1 result") : qsTr("%1 results").arg(inbox.threadCount)) : ""
         model: root.draftsView ? draftRows : root.outboxView ? outboxRows : inbox
@@ -1844,7 +2022,7 @@ AppFrame {
         pendingTop: root.viewing !== null
         onRowRested: index => root.prepareThread(inbox.threadId(index))
         onRowActivated: index => {
-            if (root.outboxView && root.compact) root.showPage(2)
+            if (root.outboxView) root.openReader()
             if (!root.draftsView || index < 0 || index >= draftRows.count) return
             const row = draftRows.get(index)
             root.draftReaderThread = -1
@@ -1976,6 +2154,8 @@ AppFrame {
     readonly property var listEnd: JSON.parse(inbox.listEndJson || "{}")
     // J on the last row: the cursor moves to the first older row when it arrives.
     property bool nextWaits: false
+    // Older threads can still come after the last row.
+    readonly property bool moreThreads: !draftsView && !inbox.searching && ["", "loading"].includes(listEnd.state ?? "")
     function next() {
         const v = list.listView
         if (v.currentIndex < v.count - 1 || v.count === 0) {
@@ -2018,6 +2198,7 @@ AppFrame {
             provider: root.listEnd.provider ?? ""
             retryAt: root.listEnd.retryAt ?? 0
             density: list._rowDensity
+            wide: list.wide
             onRetryClicked: inbox.retryFolder(root.listEnd.accountId)
             onSignInClicked: root.openAccountSettings(root.listEnd.accountId)
         }
@@ -2142,7 +2323,11 @@ AppFrame {
     Item {
         id: addedPane
         enabled: root.mailContentActive
-        Layout.topMargin: root.islandGap
+        Layout.row: root.below ? 1 : 0
+        Layout.column: root.below ? 1 : 2
+        Layout.minimumHeight: root.below ? root.belowMinimumHeight : 0
+        Layout.preferredHeight: root.below ? root.belowMinimumHeight : -1
+        Layout.topMargin: root.below ? 0 : root.islandGap
         Layout.bottomMargin: root.islandGap
         Layout.rightMargin: root.islandGap
         visible: root.readerSlot && root.addedWanted
@@ -2150,6 +2335,16 @@ AppFrame {
         Layout.fillHeight: true
         Layout.minimumWidth: root.readerMinimumWidth
         Layout.preferredWidth: root.readerMinimumWidth
+        PaneButtons {
+            anchors { left: parent.left; top: parent.top; margins: 8 }
+            height: 32
+            back: root.paged
+            closable: !root.paged
+            fullViewAvailable: root.fullViewAvailable
+            fullView: root.fullView
+            onLeaveClicked: root.leaveReader()
+            onFullViewToggled: root.toggleFullView()
+        }
         EmptyState {
             anchors.centerIn: parent
             readonly property bool syncing: root.firstSyncs.length > 0 || root.firstLoad
@@ -2196,7 +2391,11 @@ AppFrame {
     Rectangle {
         id: summaryPane
         enabled: root.mailContentActive
-        Layout.topMargin: root.islandGap
+        Layout.row: root.below ? 1 : 0
+        Layout.column: root.below ? 1 : 2
+        Layout.minimumHeight: root.below ? root.belowMinimumHeight : 0
+        Layout.preferredHeight: root.below ? root.belowMinimumHeight : -1
+        Layout.topMargin: root.below ? 0 : root.islandGap
         Layout.bottomMargin: root.islandGap
         Layout.rightMargin: root.islandGap
         visible: root.readerSlot && root.showSummary && !root.addedWanted
@@ -2206,6 +2405,16 @@ AppFrame {
         Layout.preferredWidth: root.readerMinimumWidth
         // Islands: the frame draws the island ground under it.
         color: root.islands ? "transparent" : Theme.canvas
+        PaneButtons {
+            anchors { left: parent.left; top: parent.top; margins: 8 }
+            height: 32
+            back: root.paged
+            closable: !root.paged
+            fullViewAvailable: root.fullViewAvailable
+            fullView: root.fullView
+            onLeaveClicked: root.leaveReader()
+            onFullViewToggled: root.toggleFullView()
+        }
         SelectionSummary {
             anchors.centerIn: parent
             count: inbox.checkedCount
@@ -2229,11 +2438,22 @@ AppFrame {
     OutboxReader {
         id: outboxReader
         enabled: root.mailContentActive
+        Layout.row: root.below ? 1 : 0
+        Layout.column: root.below ? 1 : 2
+        Layout.minimumHeight: root.below ? root.belowMinimumHeight : 0
+        Layout.preferredHeight: root.below ? root.belowMinimumHeight : -1
+        Layout.topMargin: root.below ? 0 : root.islandGap
+        Layout.bottomMargin: root.islandGap
+        Layout.rightMargin: root.islandGap
         visible: root.readerSlot && root.outboxView
         Layout.minimumWidth: root.readerMinimumWidth
         Layout.preferredWidth: root.readerMinimumWidth
         readerPad: root.tight ? 24 : 40
-        toolbar.back: root.compact
+        toolbar.back: root.paged
+        toolbar.closable: !root.paged
+        toolbar.fullViewAvailable: root.fullViewAvailable
+        toolbar.fullView: root.fullView
+        toolbar.buttonsRoom: root.below ? 0 : WindowFrame.buttonsRoom
         message: root.outboxMessage
         account: root.accounts.find(a => a.id === message?.account) ?? null
         waiting: outboxRows.signIn.includes(message?.account ?? -1)
@@ -2248,7 +2468,8 @@ AppFrame {
         onSignInClicked: root.openAccountSettings(message.account)
         Connections {
             target: outboxReader.toolbar
-            function onBackClicked() { navigation.back() }
+            function onBackClicked() { root.leaveReader() }
+            function onFullViewClicked() { root.toggleFullView() }
         }
     }
     KeyAction {
@@ -2270,7 +2491,11 @@ AppFrame {
         messages: root.messages
         enabled: root.mailContentActive
         onUsed: root.readerUsed()
-        Layout.topMargin: root.islandGap
+        Layout.row: root.below ? 1 : 0
+        Layout.column: root.below ? 1 : 2
+        Layout.minimumHeight: root.below ? root.belowMinimumHeight : 0
+        Layout.preferredHeight: root.below ? root.belowMinimumHeight : -1
+        Layout.topMargin: root.below ? 0 : root.islandGap
         Layout.bottomMargin: root.islandGap
         Layout.rightMargin: root.islandGap
         visible: root.readerSlot && !root.addedWanted && !root.showSummary && !root.outboxView
@@ -2279,10 +2504,17 @@ AppFrame {
         readerPad: root.tight ? 24 : 40
         // The open thread's newest message, once its cards show (not the last thread's).
         anchor: root.threadShown === root.currentThread ? messageStack.newestCard : null
-        // The compact reader page lays out again when it shows.
+        // The reader page lays out again when it shows.
         onVisibleChanged: place()
-        toolbar.back: root.compact
-        stack.instantMotion: root.compact
+        toolbar.back: root.paged
+        toolbar.closable: !root.paged
+        toolbar.fullViewAvailable: root.fullViewAvailable
+        toolbar.fullView: root.fullView
+        toolbar.buttonsRoom: root.below ? 0 : WindowFrame.buttonsRoom
+        toolbar.steps: root.paged && !root.compact && !root.draftsView
+        toolbar.canStepBack: list.currentIndex > 0
+        toolbar.canStepOn: list.currentIndex < list.listView.count - 1 || root.moreThreads
+        stack.instantMotion: root.paged
         stack.menusOpen: !root.mailContentActive || actions.menusOpen || root.globalMenusOpen || compose.sheet.visible
         stack.replyMessage: compose.replyMessage
         stack.replyLine: compose.replyLine
@@ -2291,7 +2523,10 @@ AppFrame {
 
         Connections {
             target: pane.toolbar
-            function onBackClicked() { navigation.back() }
+            function onBackClicked() { root.leaveReader() }
+            function onFullViewClicked() { root.toggleFullView() }
+            function onStepBackClicked() { root.previous() }
+            function onStepOnClicked() { root.next() }
         }
         Connections {
             target: pane.stack

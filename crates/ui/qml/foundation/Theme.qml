@@ -167,6 +167,14 @@ QtObject {
     property bool windowActive: true
     readonly property real navOpacity: islands && !windowActive ? 0.56 : 1
 
+    // The colors of a style that may not be the one in use, for its preview in Settings.
+    function styleColors(style) {
+        const p = _palette
+        if (style === "islands") return { ground: p.chrome, pane: p.island, reader: p.island, card: p.islandCard, selected: p.islandSelected }
+        if (style === "inverted") return { ground: p.invertedChrome, pane: p.invertedIsland, reader: p.invertedIsland, card: p.invertedIslandCard, selected: p.invertedIslandSelected }
+        return { ground: p.surface, pane: p.surface, reader: p.canvas, card: p.surfaceCard, selected: p.surfaceSelected }
+    }
+
     // An account's color (tone 1 … 12, AccountMark README); past twelve the colors repeat.
     readonly property list<color> accountColors: [acct1, acct2, acct3, acct4, acct5, acct6, acct7, acct8, acct9, acct10, acct11, acct12]
     function accountColor(tone) { return accountColors[(Math.max(1, tone) - 1) % accountColors.length] }

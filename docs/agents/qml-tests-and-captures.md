@@ -11,6 +11,7 @@
 - A step waits (`until`) for the state it checks, not for the signal or label that comes before it: a record, a drawn page or the demo's own answer from another thread can come a turn later, and the test then fails only on a loaded machine.
 - A test that needs a file before the app starts (a damaged store) runs with `// env: HYPERBOX_DATA_DIR=.` (the test's own TMPDIR, offline) and `// env: QML_XHR_ALLOW_FILE_WRITE=1`, writes the file with an asynchronous `XMLHttpRequest` PUT to `StandardPaths.TempLocation` (a synchronous PUT left the file empty), then loads Main when it is done (`tst_StartupProblemMain`). Nothing may touch `Startup` before the write: its first touch opens the store.
 - To find a flaky test, run it 20 or more times with 10 at once under one `xvfb-run`. Several `xvfb-run -a` started together can take the same display, and the first to end kills the others.
+- A test of a double click sends the second click in a later step, after the first one changed the screen. Two clicks in one step both land on the old rows, and the test cannot fail.
 
 ## Captures
 - Tests can pass while the screen is broken (a stretched empty state, panes that shift). After any UI change, capture the real screen in the states you touched and look at it. Capture every page and state, not only the ones with an artboard, at several window sizes and in both themes.
@@ -28,3 +29,5 @@
 - If a window test finds no GL (`xvfb-run` has one), run `xvfb-run -a -s "-screen 0 1920x1200x24" python3 tools/hb.py qmltest …`: it also keeps the windows off the desktop.
 - `hb.py run` passes an argument it does not know, `--help` too, to the app and starts it on the Devel profile. Use only the arguments in `tools/hb.py`.
 - To see the drawing without a GPU (what a start with failed graphics shows), set `HYPERBOX_CAPTURE_BACKEND=software`. No shader or layer effect draws there: check a part that uses one.
+- To measure motion at 240 Hz, run Weston as above with `--refresh-rate=240000` and the capture with `QSG_RENDER_TIMING=1`, on a machine with no other GPU work.
+- To record motion, run the capture under Xvfb with `HYPERBOX_CAPTURE_PLATFORM=xcb` and record that display with ffmpeg. The capture is offscreen by default, so the video is black without it.

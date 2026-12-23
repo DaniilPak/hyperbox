@@ -53,7 +53,11 @@ T.Control {
     property real cornerRoom: 0
     // The middle of the title row (its refresh and view buttons), from the pane's top: the window
     // buttons line up with it.
-    readonly property real actionsCenter: topPadding + 14 + (eyebrowBox.visible ? eyebrowBox.height : 0) + titleRow.height / 2
+    readonly property real actionsCenter: topPadding + headTop + (eyebrowBox.visible ? eyebrowBox.height : 0) + titleRow.height / 2
+    // From 720 px (artboards LayoutFull, LayoutBottom): the search sits in the title's line, and the
+    // rows have a wider sender column.
+    readonly property bool wide: width >= 720
+    readonly property int headTop: wide ? 10 : 14
     // A compact window's list page: a back button before the title, named by `back`
     // ("Mailboxes"); `backIcon` changes its icon (design-system ListPane `back`, `backIcon`).
     property string back: ""
@@ -128,6 +132,20 @@ T.Control {
         const i = rows.indexAt(0, y)
         return i >= 0 ? i : rows.indexAt(0, y + rows.spacing + 1)
     }
+    // The second click of a double click: the first can open the reader, which moves the rows under
+    // the pointer, so the second would open another thread.
+    property point clickedAt
+    property real clickedTime: 0
+    function secondClick(row) {
+        const at = row.mapToItem(null, row.pressX, row.pressY)
+        const now = Date.now()
+        const second = now - clickedTime < Application.styleHints.mouseDoubleClickInterval
+            && Math.abs(at.x - clickedAt.x) < 4 && Math.abs(at.y - clickedAt.y) < 4
+        clickedAt = at
+        clickedTime = second ? 0 : now
+        return second
+    }
+    onVisibleChanged: clickedTime = 0
     // Scrolls back to the first row, eased.
     function scrollToTop() { rowsScroller.scrollToStart() }
     // The rows' ListView, for scrolling from outside: listView.positionViewAtIndex(i, ListView.Contain).
@@ -149,6 +167,17 @@ T.Control {
     property real paneWidth: Theme.listWidth
     // paneWidth within its limits, so a stored value from an older version can never break the layout.
     readonly property real chosenWidth: Math.max(Theme.listWidthMin, Math.min(Theme.listWidthMax, paneWidth))
+    // The reader is below the list: the pane fills its column's width, and the handle on its bottom
+    // border changes its height (`paneHeight`, within `minimumHeight` … `maximumHeight`, which the
+    // screen sets). The edge line then sits at the bottom.
+    property bool readerBelow: false
+    readonly property int defaultHeight: 330
+    property real paneHeight: defaultHeight
+    // The header, the footer and 4 rows.
+    readonly property real minimumHeight: Math.ceil(implicitContentHeight - rows.implicitHeight
+        + rows.topMargin + 4 * (_rowDensity === "comfortable" ? Theme.rowComfortable : Theme.rowCompact) + 3 * rows.spacing)
+    property real maximumHeight: Number.POSITIVE_INFINITY
+    readonly property real chosenHeight: Math.max(minimumHeight, Math.min(maximumHeight, paneHeight))
     // A short caption after the title, such as "6 results" (the design's `meta` slot).
     property string meta
     // The quiet count after the title ("1 unread"); hidden when empty. `meta` takes its place.
@@ -212,7 +241,9 @@ T.Control {
     // The resize handle reaches 4 px over the reader: draw the list above it.
     z: resizable ? 1 : 0
     padding: 0
-    rightPadding: island ? 0 : 1 // .hb-listpane: border-right 1px
+    // .hb-listpane: border-right 1px; with the reader below, border-bottom.
+    rightPadding: island || readerBelow ? 0 : 1
+    bottomPadding: !island && readerBelow ? 1 : 0
     Accessible.role: Accessible.Pane
     Accessible.name: title
 
@@ -220,9 +251,13 @@ T.Control {
         color: root.ground
         radius: root.island ? Theme.radiusMd : 0
         Separator {
-            visible: !root.island
+            visible: !root.island && !root.readerBelow
             vertical: true
             anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
+        }
+        Separator {
+            visible: !root.island && root.readerBelow
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         }
     }
 
@@ -230,7 +265,7 @@ T.Control {
     // above the content so the list never takes its clicks.
     PaneResizer {
         z: 2
-        visible: root.resizable
+        visible: root.resizable && !root.readerBelow
         value: root.chosenWidth
         shownValue: root.width
         from: Theme.listWidthMin
@@ -238,17 +273,30 @@ T.Control {
         defaultValue: Theme.listWidth
         onMoved: v => root.paneWidth = v
     }
+    PaneResizer {
+        objectName: "listHeightResizer"
+        z: 2
+        horizontal: true
+        visible: root.resizable && root.readerBelow
+        value: root.chosenHeight
+        shownValue: root.height
+        from: root.minimumHeight
+        to: root.maximumHeight
+        defaultValue: root.defaultHeight
+        widthText: qsTr("List height %1 pixels")
+        onMoved: v => root.paneHeight = v
+    }
 
     contentItem: ColumnLayout {
         spacing: 0
 
-        // .hb-listpane__head: padding 14px 12px 10px, gap 10px.
+        // .hb-listpane__head: padding 14px 12px 10px, gap 10px; wide: 10px 12px 10px 20px.
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: false
-            Layout.topMargin: 14
+            Layout.topMargin: root.headTop
             Layout.bottomMargin: 10
-            Layout.leftMargin: 12
+            Layout.leftMargin: root.wide ? 20 : 12
             Layout.rightMargin: 12
             spacing: 10
 
@@ -328,6 +376,15 @@ T.Control {
                         text: shown
                     }
                     Item { Layout.fillWidth: true }
+                    Item {
+                        id: searchBeside
+                        visible: root.wide && root.searchVisible
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 160
+                        Layout.preferredWidth: 360
+                        Layout.maximumWidth: 360
+                        implicitHeight: search.implicitHeight
+                    }
                     IconButton {
                         id: refreshButton
                         objectName: "refreshMailButton"
@@ -383,7 +440,7 @@ T.Control {
                         visible: root.viewOptions
                         Layout.topMargin: -4
                         Layout.bottomMargin: -4
-                        Layout.rightMargin: -6
+                        Layout.rightMargin: root.wide ? 0 : -6
                         size: "sm"
                         icon.name: "sliders"
                         text: root.viewModified ? qsTr("View options, changed") : qsTr("View options")
@@ -413,11 +470,19 @@ T.Control {
                 }
             }
 
-            SearchField {
-                id: search
-                kbd: Keymap.hint("workspace.search")
-                visible: root.searchVisible
+            // The search field's place under the title. One field moves between its two places, so
+            // a resize keeps its words and the focus.
+            Item {
+                id: searchUnder
+                visible: !root.wide && root.searchVisible
                 Layout.fillWidth: true
+                implicitHeight: search.implicitHeight
+                SearchField {
+                    id: search
+                    parent: root.wide ? searchBeside : searchUnder
+                    anchors.fill: parent
+                    kbd: Keymap.hint("workspace.search")
+                }
             }
             // .hb-listpane__chips: the active "Show only" filters; a click removes one.
             Flow {
@@ -762,7 +827,10 @@ T.Control {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.verticalCenterOffset: -0.1 * Math.max(0, parent.height - height + padding)
                 property real padding: 0
-                onLoaded: padding = (item.topPadding ?? 0) + (item.bottomPadding ?? 0)
+                onLoaded: {
+                    if (item.room !== undefined) item.room = Qt.binding(() => rows.height)
+                    padding = (item.topPadding ?? 0) + (item.bottomPadding ?? 0)
+                }
                 active: root.emptyState !== null && rows.count === 0 && !root.loading && !skeleton.active
                 sourceComponent: root.emptyState
             }
@@ -811,6 +879,7 @@ T.Control {
                     delay: root.skeletonDelay
                     // Enough rows to fill the pane; the view clips the last one.
                     density: root._rowDensity
+                    wide: root.wide
                     spacing: root.listView.spacing
                     rows: Math.max(1, Math.ceil((skeleton.parent.height - root.listView.topMargin) / (rowHeight + spacing)))
                 }
@@ -828,6 +897,7 @@ T.Control {
                         rows: 1
                         delay: 0
                         density: root._rowDensity
+                        wide: root.wide
                     }
                 }
             }
@@ -852,6 +922,7 @@ T.Control {
                     onTriggered: root.rowRested(threadRow.index)
                 }
                 density: root._rowDensity
+                wide: root.wide
                 // A row that a model change takes away can read its roles once more before the view
                 // lets it go.
                 from: model.from ?? ""
@@ -1020,11 +1091,13 @@ T.Control {
                         return
                     }
                     if (root.plainRows) {
+                        if (root.secondClick(threadRow)) return
                         ListView.view.currentIndex = index
                         ListView.view.forceActiveFocus()
                         root.rowActivated(index)
                         return
                     }
+                    if (root.secondClick(threadRow)) return
                     const previousIndex = ListView.view.currentIndex
                     ListView.view.currentIndex = index
                     ListView.view.forceActiveFocus()
