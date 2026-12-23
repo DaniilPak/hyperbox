@@ -71,7 +71,9 @@ Item {
         entries.push(rows.every(c => c.starred) ? action("unstar", qsTr("Unstar"), "star-fill", Keymap.hint("mail.star")) : action("star", qsTr("Star"), "star", Keymap.hint("mail.star")))
         entries.push(rows.some(c => c.unread) ? action("read", qsTr("Mark as read"), "mark-read", Keymap.hint("mail.toggleRead")) : action("unread", qsTr("Mark as unread"), "mark-unread", Keymap.hint("mail.toggleRead")))
         if (bulk) {
-            // The selection menu (artboard MenuSelection): Clear selection, then Delete.
+            // The selection menu (artboard MenuSelection): Clear selection, then Delete. Select
+            // unread replaces the selection.
+            if (shell.canSelectUnread) entries.push(action("selectUnread", qsTr("Select unread"), "check-square"))
             entries.push(action("clear", qsTr("Clear selection"), "x", "Esc"))
             if (rows.every(c => c.canDelete))
                 entries.push({separator:true}, action("delete", qsTr("Delete"), "trash", Keymap.hint("mail.delete"), "", true))
@@ -254,6 +256,7 @@ Item {
         case "fromSender": shell.searchSender(m ? m.sender.email : c.fromAddress); return
         case "move": picker.rows = rows.slice(); picker.query = ""; picker.open(); picker.input.forceActiveFocus(); return
         case "select": toggleSelection(c.id); return
+        case "selectUnread": shell.selectUnread(); return
         case "clear": shell.threads.clearChecked(); return
         }
         // On the selection, the rows that leave go together (ActionBar README "Motion").
