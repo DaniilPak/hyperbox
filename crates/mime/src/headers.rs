@@ -178,9 +178,20 @@ pub fn envelope(raw: &[u8]) -> (Option<String>, Vec<String>) {
 
 /// The message without its `Bcc` fields, so blind recipients stay hidden from the others.
 pub fn without_bcc(raw: &[u8]) -> Vec<u8> {
+    without(raw, &["Bcc"])
+}
+
+/// The message without the fields called `names`.
+pub fn without(raw: &[u8], names: &[&str]) -> Vec<u8> {
     let mut out = Vec::with_capacity(raw.len());
     let mut kept_from = 0;
-    for (_, field) in named(raw, "Bcc") {
+    let dropped = fields(raw).into_iter().filter(|(n, _)| {
+        let name = raw[n.clone()].trim_ascii();
+        names
+            .iter()
+            .any(|d| name.eq_ignore_ascii_case(d.as_bytes()))
+    });
+    for (_, field) in dropped {
         out.extend_from_slice(&raw[kept_from..field.start]);
         kept_from = field.end;
     }

@@ -167,6 +167,7 @@ async fn a_message_from_an_identity_keeps_it_and_a_foreign_address_does_not() {
             name: Some("Support".into()),
             email: "Help@Example.org".into(),
         },
+        hosted: None,
     }];
     let t = online(account).await;
     let from = |email: &str| Draft {

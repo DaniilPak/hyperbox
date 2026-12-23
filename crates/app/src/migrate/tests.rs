@@ -275,6 +275,7 @@ fn added_compares_the_addresses_of_every_account_in_any_case() {
             name: None,
             email: "info@example.com".into(),
         },
+        hosted: None,
     });
     let accounts = [account];
     assert!(added("ana@example.COM", &accounts));

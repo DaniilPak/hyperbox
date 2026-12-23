@@ -210,6 +210,7 @@ async fn the_persons_own_mail_and_machine_mail_are_no_reply() {
             name: Some("Support".into()),
             email: "help@example.org".into(),
         },
+        hosted: None,
     }];
     let mut t = online(account).await;
     let (start, id, thread) = sent_with_reminder(&mut t).await;

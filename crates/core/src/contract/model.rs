@@ -86,6 +86,28 @@ pub enum Issuer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Identity {
     pub address: Address,
+    /// Set when Hyperbox's alias service gives this address (docs/adr/0030); `None` for an alias
+    /// of the provider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hosted: Option<HostedAlias>,
+}
+
+/// An alias of Hyperbox's alias service. Its mail comes to the Account's own inbox, and the
+/// people on the other side never see the Account's address.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostedAlias {
+    /// The service's id. `None` while Hyperbox still makes the alias: mail from it waits in the
+    /// Outbox.
+    pub service_id: Option<i64>,
+    /// What the person wrote about it, or who it was made for.
+    pub note: String,
+    /// Off: no mail comes in, and no mail can leave from it.
+    pub enabled: bool,
+    /// Somebody knows it. Its name stays from then on, and it cannot be removed.
+    pub used: bool,
+    pub last_used: Option<Timestamp>,
+    /// The addresses it had before it was used. A Message in the Outbox can still name one.
+    pub former: Vec<String>,
 }
 
 /// One service of an Account (mail, submission, calendar): its backend and the keyring secret

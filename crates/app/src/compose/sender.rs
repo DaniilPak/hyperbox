@@ -302,6 +302,7 @@ pub fn save_identity(account: &mut Account, email: &str, name: &str) -> Result<(
                 name,
                 email: email.to_owned(),
             },
+            hosted: None,
         }),
     }
     Ok(())
@@ -368,6 +369,7 @@ mod tests {
                 name: Some("Support".into()),
                 email: "Help@Example.com".into(),
             },
+            hosted: None,
         }];
         account
     }

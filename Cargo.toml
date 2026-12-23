@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 default-members = ["crates/app"]
-members = ["crates/avatars", "crates/core", "crates/store", "crates/tokens", "crates/desktop", "crates/ui", "crates/render", "crates/app", "crates/gmail", "crates/imap", "crates/providers", "crates/mime", "crates/auth", "crates/demo", "crates/sync", "crates/net", "crates/caldav", "crates/ical", "crates/graph", "crates/jmap", "crates/backends", "crates/conformance", "crates/booking", "crates/spell", "crates/mcp", "crates/ai", "crates/signature", "crates/analytics", "crates/crash", "crates/migrate", "crates/keymap"]
+members = ["crates/avatars", "crates/core", "crates/store", "crates/tokens", "crates/desktop", "crates/ui", "crates/render", "crates/app", "crates/gmail", "crates/imap", "crates/providers", "crates/mime", "crates/auth", "crates/demo", "crates/sync", "crates/net", "crates/caldav", "crates/ical", "crates/graph", "crates/jmap", "crates/backends", "crates/conformance", "crates/booking", "crates/aliases", "crates/spell", "crates/mcp", "crates/ai", "crates/signature", "crates/analytics", "crates/crash", "crates/migrate", "crates/keymap"]
 
 [workspace.package]
 # A placeholder, on purpose: the release version is the tag, and the release build passes it as

@@ -1879,6 +1879,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "hyperbox-aliases"
+version = "0.0.0-dev"
+dependencies = [
+ "hyperbox-core",
+ "hyperbox-mime",
+ "hyperbox-net",
+ "jiff 0.2.43",
+ "log",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+ "wiremock",
+]
+
+[[package]]
 name = "hyperbox-analytics"
 version = "0.0.0-dev"
 dependencies = [

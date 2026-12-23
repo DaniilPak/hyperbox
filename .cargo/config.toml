@@ -9,3 +9,6 @@ rustc-wrapper = "sccache"
 # booking service has its own copy in services/booking/wrangler.jsonc ("vars").
 [env]
 HYPERBOX_DOMAIN = { value = "hyperbox.email", force = false }
+# The alias service (docs/adr/0030). It says the domain of the aliases itself, so a new domain needs
+# no change here. `HYPERBOX_ALIASES_URL` in the environment of the app wins in a debug build.
+HYPERBOX_ALIASES_URL = { value = "https://app.test.hyperbox.email", force = false }

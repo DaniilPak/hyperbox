@@ -32,6 +32,8 @@ pub enum SecretKind {
     /// This install's key for the signature image host. It belongs to the install: the app
     /// keeps it under [`INSTALL_SECRETS`].
     ImageHostKey,
+    /// The key of the alias service for this Account's inbox (docs/adr/0030).
+    AliasKey,
 }
 
 /// The id the booking key is kept under: no Account has it (store ids start at 1).
@@ -62,6 +64,7 @@ impl SecretKind {
             SecretKind::CalendarPassword => "calendar-password",
             SecretKind::BookingKey => "booking-api-key",
             SecretKind::ImageHostKey => "image-host-key",
+            SecretKind::AliasKey => "alias-service-key",
         }
     }
 }
