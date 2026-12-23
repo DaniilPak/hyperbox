@@ -220,6 +220,10 @@ QtObject {
         return qsTr("Your %1 %2 %3.").arg(key).arg(verb(s.action)).arg(notePlace(s.action))
     }
 
+    // The note of a key of one's own that the preset has built in for the same action: its line says
+    // only "Built-in", and Reset all removes it.
+    function savedNote(keys) { return qsTr("%1 is also a key of your own.").arg(capOf(keys)) }
+
     // The recorder's line for `status` (KeyRecorder.status) on `action`: { text, tone, offer }.
     function recorderLine(status, action, presses) {
         const keys = presses.map(p => p.hint)
@@ -338,8 +342,17 @@ QtObject {
         return danger(runs + ". " + another)
     }
 
-    // A problem line (a saved key that did not load): { keys (presses, empty for "Unreadable"),
-    // text }.
+    // The name of a preset: a product's, never translated.
+    function presetName(id) { return Keymap.presets.find(p => p.id === id)?.name ?? "" }
+
+    // What the problems have in common: "aside" (a preset's key blocks each), "load" (none loaded)
+    // or "mixed".
+    function problemKind(problems) {
+        const aside = problems.filter(p => p.aside).length
+        return aside === 0 ? "load" : aside === problems.length ? "aside" : "mixed"
+    }
+    // A problem line (a saved key that does not work, or that a preset would set aside): { presses
+    // (empty for "Unreadable"), text }.
     function problemLine(problem) {
         if (problem.reason === "unreadable")
             return { presses: [], text: qsTr("Hyperbox cannot read this saved key.") }
@@ -355,7 +368,9 @@ QtObject {
         case "clash":
             if (c && c.kind === "prefix" && c.shorter)
                 return say(qsTr("this key starts other keys, such as %1 on %2.").arg(cap(c.presses)).arg(label(c.action)))
-            if (c && c.builtIn) return say(qsTr("%1 now uses this key.").arg(label(c.action)))
+            if (c && c.kind === "prefix")
+                return say(qsTr("%1 runs %2 first.").arg(cap(c.presses)).arg(label(c.action)))
+            if (c && c.builtIn) return say(qsTr("%1 uses this key.").arg(label(c.action)))
             if (c) return say(qsTr("your key for %1 uses this key.").arg(label(c.action)))
             return say(qsTr("another key uses this key."))
         case "reserved": return say(qsTr("text fields and lists now keep this key."))
@@ -371,6 +386,7 @@ QtObject {
     function problemRemoveName(problem) {
         if (problem.reason === "unreadable") return qsTr("Remove a saved key that did not load")
         if (problem.presses.length === 0) return qsTr("Remove a key for %1 that did not load").arg(label(problem.action))
+        if (problem.aside) return qsTr("Remove %1, a key that is set aside").arg(spoken(problem.presses))
         return qsTr("Remove %1, a key that did not load").arg(spoken(problem.presses))
     }
 }

@@ -213,17 +213,20 @@ Window {
     // Settings › AI › AI in Hyperbox (docs/adr/0024): off until the person turns it on; an empty
     // backend is the first one that is ready, an empty model the backend's own default. Agents
     // cannot change these (not in AgentSettings' stores).
-    // The person's own keys, beside the built-in ones (the keymap's saved form; KeymapEngine).
+    // The keymap: the preset of built-in keys (empty: none chosen) and the person's own keys beside
+    // them (the keymap's saved form; KeymapEngine).
     Settings {
         id: keyboardSettings
         location: AppInfo.settingsFile
         category: "keyboard"
+        property string preset: ""
         property string keymap: ""
-        Component.onCompleted: KeymapEngine.load(Platform.nativeMenuBar, value("keymap", ""))
+        Component.onCompleted: KeymapEngine.load(Platform.nativeMenuBar, value("preset", ""), value("keymap", ""))
     }
     Connections {
         target: KeymapEngine
         function onSavedChanged() { keyboardSettings.keymap = KeymapEngine.saved }
+        function onSavedPresetChanged() { keyboardSettings.preset = KeymapEngine.savedPreset }
     }
     Settings {
         id: aiSettings
