@@ -1246,10 +1246,10 @@ mod tests {
         );
         assert_eq!(keys(&map, "mail.star"), ["S", "Ctrl+J"]);
         // A plain add takes nothing.
-        assert!(map.add("mail.star", "Ctrl+U,W", false).unwrap().is_empty());
+        assert!(map.add("mail.star", "Ctrl+Y,W", false).unwrap().is_empty());
         // Another key of the same action is never replaced.
         assert!(matches!(
-            map.add("mail.star", "Ctrl+U", true),
+            map.add("mail.star", "Ctrl+Y", true),
             Err(Refusal::Clashes(_))
         ));
     }

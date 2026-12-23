@@ -124,6 +124,7 @@ Item {
         if (m.html && !m.plain && stack.reader?.hasDesign(m.id))
             entries.push(action("mailColors", stack.themedFor(m.id) ? qsTr("Show as sent") : qsTr("Match theme"), "image"))
         entries.push(action("savePdf", qsTr("Save as PDF"), "download"))
+        if (m.id > 0) entries.push(action("viewOriginal", qsTr("View original"), "code", Keymap.hint("mail.viewOriginal")))
         if (m.message_id) entries.push(action("copyId", qsTr("Copy message ID"), "copy"))
         return entries
     }
@@ -267,6 +268,7 @@ Item {
         case "mailColors": stack.toggleMailColors(m.id); return
         case "details": stack.toggleDetails(m.id); return
         case "savePdf": savePdf(m ? messageThread : c.id, m ? m.id : -1, m ? shell.thread?.subject ?? "" : c.subject); return
+        case "viewOriginal": stack.originalRequested(m.id); return
         case "copyId": stack.copyMessageId(m.id); return
         case "copy": stack.copyText(pageTarget.text); return
         case "copyLink": stack.copyText(pageTarget.link); return

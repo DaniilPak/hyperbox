@@ -212,6 +212,7 @@ Window {
                     win.shell.windowRequested()
                     win.shell.openAccountSettings(account)
                 }
+                function onOriginalRequested(message) { win.shell.openOriginal(message, win.threadId) }
                 function onCalendarRequested() {
                     win.shell.windowRequested()
                     win.shell.calendarRequested(Qt.OtherFocusReason)

@@ -52,6 +52,29 @@ impl Original {
         }
     }
 
+    /// The decoded text of a text part, as an original of its own: one body, with no parts.
+    pub fn decoded(&self, part: usize) -> Option<Self> {
+        let kind = match self.parts.get(part)?.mime.as_str() {
+            "text/html" => parts::Kind::Html(false),
+            _ => parts::Kind::Text,
+        };
+        let raw: Arc<[u8]> = self.part_text(part)?.into_bytes().into();
+        let body = parts::Region {
+            bytes: 0..raw.len(),
+            kind,
+        };
+        let (lines, folds) = lines::index(&raw, &[body]);
+        Some(Self {
+            line_count: lines.iter().filter(|l| l.number > 0).count(),
+            lines,
+            folds,
+            parts: Vec::new(),
+            checks: Checks::default(),
+            path: Path::default(),
+            raw,
+        })
+    }
+
     /// The line that holds the byte `at`.
     pub fn line_at(&self, at: usize) -> usize {
         self.lines
