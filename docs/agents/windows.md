@@ -7,6 +7,8 @@
 - To drive the pointer, start `wscript.exe` with a hidden PowerShell from the scheduled task (a `.cmd` task opens a console window that takes the click and the focus). Check `WindowFromPoint` and the foreground window first.
 - Windows does not draw a menu of a process that is not in the foreground: only a real click checks the tray menu.
 - A debug build is a console program. For a screenshot, set a copy's PE subsystem byte to 2 (GUI).
+- Run a QML test there: copy `qml/QtTest`, `Qt6Test.dll` and `Qt6QuickTest.dll` from Qt for Windows next to `hyperbox-capture.exe`, put the sources in `C:\<the build's path>`, and set `HYPERBOX_CAPTURE_PLATFORM=windows` and `QT_QUICK_CONTROLS_STYLE=Fusion`, with no `HYPERBOX_QML_SOURCE`.
+- Explorer's `/select,` takes quotes around the path only (`raw_arg`): `args` quotes the whole argument when the path has a space, and Explorer then opens Documents.
 
 ## The cloud machine (`hb-win`)
 - `hb-win up` on agent-env makes a Windows Server 2025 server (1920 x 1080, user `hb` signed in, PowerShell over SSH) from the golden snapshot; `ssh win-cloud` reaches it. `hb-win down` at the end, always.
