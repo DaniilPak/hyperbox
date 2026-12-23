@@ -1268,7 +1268,7 @@ Window {
     // The menu bar is the app's: Edit and Window act on the window in front, which can be a compose
     // window or a thread's own window.
     function frontWindow() {
-        return shell.item?.compose.windows.concat(shell.item.readerWindows).find(w => w.active) ?? window
+        return shell.item?.compose.windows.concat(shell.item.readerWindows, shell.item.originalWindows).find(w => w.active) ?? window
     }
     function toggleSettings() {
         if (window.settingsOpen) window.closeSettings()

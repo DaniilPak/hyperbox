@@ -2070,6 +2070,7 @@ dependencies = [
  "hyperbox-core",
  "hyperbox-mime",
  "hyperbox-store",
+ "mail-parser",
  "serde_json",
 ]
 

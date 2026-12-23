@@ -45,6 +45,8 @@ Each lesson cost an agent time once. The rule comes first, then the reason.
 - The kit `Select` makes its list on the first open: `select.list` is null until then.
 - A JavaScript array as a model makes every row again on each new value, so a text field in a row loses its text and focus. Assign the array only when its content changes, and keep the current index (`FromField`, `Listbox`).
 - A closed list must make no rows: bind its model to the open state, or each data change builds rows that nobody sees.
+- A window that unloads its content with a list on show sets the list's `model` to null first (`OriginalWindow.unload`). The list goes a turn later, and with rows still to make it warns "Cannot create delegate" now and then.
+- Rich text with a fixed `line-height` puts the glyphs at the foot of the line; `Label` puts them in its middle, as CSS does. Text beside a `Label` moves up by half of the free space (`SourceView.lift`).
 
 ## Animations
 - An animation in a hidden part still runs and makes the render loop sync on every vsync (the app idled at 24% CPU). Every animation's `running` includes the part's `visible` (as `Spinner` and `ProgressLine` do). Count running animations through each object's `data` (`tst_SkeletonHidden`).

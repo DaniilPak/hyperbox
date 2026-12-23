@@ -250,6 +250,8 @@ ColumnLayout {
         easing.type: Easing.BezierSpline
         easing.bezierCurve: Theme.easing.standard
     }
+    // "View original" of a message (AppShell.openOriginal).
+    signal originalRequested(real message)
     // `page`: from a right-click in a mail page, its part of the menu (HtmlBody.contextRequested).
     signal messageMenuRequested(var message, Item anchor, real x, real y, bool keyboard, var page)
     signal composeRequested(string kind, real message)
@@ -293,6 +295,12 @@ ColumnLayout {
             root.detailsKeyUsed()
             root.toggleDetails(root.contextId())
         }
+    }
+    KeyAction {
+        action: "mail.viewOriginal"
+        enabled: root.visible && !root.menusOpen && !senderPopup.visible && root.contextId() > 0
+                 && root.Window.activeFocusItem?.cursorPosition === undefined
+        onActivated: root.originalRequested(root.contextId())
     }
     // The cards closed last keep their page, so a close and a reopen keep the selection and the
     // loaded images. Only the last three stay: a page holds its layout and its images.
@@ -1001,7 +1009,9 @@ ColumnLayout {
                     id: info
                     readonly property var msg: card.message
                     property var expanded: ({})
-                    canViewOriginal: false
+                    // A message on its way has no bytes on the server yet.
+                    canViewOriginal: card.messageId > 0
+                    onViewOriginalClicked: root.originalRequested(card.messageId)
                     canCopyId: !!msg?.message_id
                     function people(label, addresses) {
                         const shown = expanded[label] ? addresses.length : Math.min(addresses.length, 3)

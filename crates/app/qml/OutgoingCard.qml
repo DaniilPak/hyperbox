@@ -321,7 +321,8 @@ Item {
         MessageDetails {
             readonly property var msg: root.copy ?? root.view
             property var expanded: ({})
-            canViewOriginal: false
+            canViewOriginal: (root.copy?.id ?? 0) > 0
+            onViewOriginalClicked: root.stack.originalRequested(root.copy.id)
             canCopyId: !!msg?.message_id
             function people(label, addresses) {
                 const shown = expanded[label] ? addresses.length : Math.min(addresses.length, 3)
