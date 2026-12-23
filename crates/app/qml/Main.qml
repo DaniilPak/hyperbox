@@ -144,6 +144,7 @@ Window {
         property string themeLight: ""
         // classic | islands | inverted
         property string layout: "classic"
+        property string readingPane: "right"
         // compact | comfortable
         property string density: "compact"
         // How lists with more than one account show each thread's account: bar | dot | icon.
@@ -945,6 +946,7 @@ Window {
                 onBookingSetupFromReply: reply => window.openBookingAt("setup", "", reply)
                 onMailRequested: reason => window.requestWorkspace(false, reason)
                 readingVisible: !window.calendarOpen && window.lookingAtMail && !window.settingsOpen && !window.adding
+                readingPane: appearanceSettings.readingPane
                 density: appearanceSettings.density
                 previews: appearanceSettings.previews
                 accountStyle: appearanceSettings.accountStyle
@@ -1201,8 +1203,8 @@ Window {
             : window.displayingCalendar ? calendar.item : shell.item
         inset: page?.islands ? 6 : 0
         cornerRadius: inset > 0 ? Theme.radiusMd : 0
-        // In line with the actions of the header below: the calendar toolbar (56 px), a compact
-        // list's title row, else the reader toolbar's and the pages' 48 px row.
+        // In line with the actions of the header below: the calendar toolbar (56 px), a list
+        // page's title row, else the reader toolbar's and the pages' 48 px row.
         center: window.settingsOpen || window.setupShown ? inset + rowHeight / 2
             : window.displayingCalendar ? inset + 28
             : (shell.item?.cornerActionsCenter ?? -1) >= 0 ? shell.item.cornerActionsCenter

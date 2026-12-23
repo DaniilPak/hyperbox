@@ -283,6 +283,8 @@ Item {
         return version
     }
     property var showDraftThread: null
+    // Shows the reader when only the list shows.
+    property var showOpenThread: null
     property var openingReply: null
     function resumeDraft(id) {
         openingReply = null
@@ -798,6 +800,7 @@ Item {
             return
         }
         if (state.account >= 0 && state.kind !== "new" && inThread(state.message) && !sheet.visible && !inSheet) {
+            if (showOpenThread) showOpenThread()
             if (replyState) closeReply(false)
             closedReply = null
             hydrating = true

@@ -129,6 +129,7 @@ Item {
 
     // For the tests.
     readonly property alias themeControl: themeControl
+    readonly property alias styleControl: styleControl
     readonly property alias layoutControl: layoutControl
     readonly property alias densityControl: densityControl
     readonly property alias accountStyleControl: accountStyleControl
@@ -795,12 +796,12 @@ Item {
                     }
                 }
                 SettingRow {
-                    title: qsTr("Layout")
+                    title: qsTr("Style")
                     description: qsTr("Islands sets the panes apart. Inverted puts them on a lighter ground.")
                     Segmented {
-                        id: layoutControl
+                        id: styleControl
                         Layout.preferredWidth: Theme.px(240)
-                        label: qsTr("Layout")
+                        label: qsTr("Style")
                         options: [
                             { value: "classic", label: qsTr("Classic") },
                             { value: "islands", label: qsTr("Islands") },
@@ -808,6 +809,21 @@ Item {
                         ]
                         value: root.appearance.layout
                         onActivated: v => root.appearance.layout = v
+                    }
+                }
+                SettingRow {
+                    title: qsTr("Layout")
+                    description: qsTr("Right shows a thread beside the list. Full shows it in place of the list.")
+                    Segmented {
+                        id: layoutControl
+                        Layout.preferredWidth: Theme.px(240)
+                        label: qsTr("Layout")
+                        options: [
+                            { value: "right", label: qsTr("Right") },
+                            { value: "full", label: qsTr("Full") }
+                        ]
+                        value: root.appearance.readingPane
+                        onActivated: v => root.appearance.readingPane = v
                     }
                 }
                 SettingRow {

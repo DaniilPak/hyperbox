@@ -53,7 +53,11 @@ T.Control {
     property real cornerRoom: 0
     // The middle of the title row (its refresh and view buttons), from the pane's top: the window
     // buttons line up with it.
-    readonly property real actionsCenter: topPadding + 14 + (eyebrowBox.visible ? eyebrowBox.height : 0) + titleRow.height / 2
+    readonly property real actionsCenter: topPadding + headTop + (eyebrowBox.visible ? eyebrowBox.height : 0) + titleRow.height / 2
+    // From 720 px (artboards LayoutFull, LayoutBottom): the search sits in the title's line, and the
+    // rows have a wider sender column.
+    readonly property bool wide: width >= 720
+    readonly property int headTop: wide ? 10 : 14
     // A compact window's list page: a back button before the title, named by `back`
     // ("Mailboxes"); `backIcon` changes its icon (design-system ListPane `back`, `backIcon`).
     property string back: ""
@@ -242,13 +246,13 @@ T.Control {
     contentItem: ColumnLayout {
         spacing: 0
 
-        // .hb-listpane__head: padding 14px 12px 10px, gap 10px.
+        // .hb-listpane__head: padding 14px 12px 10px, gap 10px; wide: 10px 12px 10px 20px.
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: false
-            Layout.topMargin: 14
+            Layout.topMargin: root.headTop
             Layout.bottomMargin: 10
-            Layout.leftMargin: 12
+            Layout.leftMargin: root.wide ? 20 : 12
             Layout.rightMargin: 12
             spacing: 10
 
@@ -328,6 +332,15 @@ T.Control {
                         text: shown
                     }
                     Item { Layout.fillWidth: true }
+                    Item {
+                        id: searchBeside
+                        visible: root.wide && root.searchVisible
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 160
+                        Layout.preferredWidth: 360
+                        Layout.maximumWidth: 360
+                        implicitHeight: search.implicitHeight
+                    }
                     IconButton {
                         id: refreshButton
                         objectName: "refreshMailButton"
@@ -383,7 +396,7 @@ T.Control {
                         visible: root.viewOptions
                         Layout.topMargin: -4
                         Layout.bottomMargin: -4
-                        Layout.rightMargin: -6
+                        Layout.rightMargin: root.wide ? 0 : -6
                         size: "sm"
                         icon.name: "sliders"
                         text: root.viewModified ? qsTr("View options, changed") : qsTr("View options")
@@ -413,11 +426,19 @@ T.Control {
                 }
             }
 
-            SearchField {
-                id: search
-                kbd: Keymap.hint("workspace.search")
-                visible: root.searchVisible
+            // The search field's place under the title. One field moves between its two places, so
+            // a resize keeps its words and the focus.
+            Item {
+                id: searchUnder
+                visible: !root.wide && root.searchVisible
                 Layout.fillWidth: true
+                implicitHeight: search.implicitHeight
+                SearchField {
+                    id: search
+                    parent: root.wide ? searchBeside : searchUnder
+                    anchors.fill: parent
+                    kbd: Keymap.hint("workspace.search")
+                }
             }
             // .hb-listpane__chips: the active "Show only" filters; a click removes one.
             Flow {
@@ -811,6 +832,7 @@ T.Control {
                     delay: root.skeletonDelay
                     // Enough rows to fill the pane; the view clips the last one.
                     density: root._rowDensity
+                    wide: root.wide
                     spacing: root.listView.spacing
                     rows: Math.max(1, Math.ceil((skeleton.parent.height - root.listView.topMargin) / (rowHeight + spacing)))
                 }
@@ -828,6 +850,7 @@ T.Control {
                         rows: 1
                         delay: 0
                         density: root._rowDensity
+                        wide: root.wide
                     }
                 }
             }
@@ -852,6 +875,7 @@ T.Control {
                     onTriggered: root.rowRested(threadRow.index)
                 }
                 density: root._rowDensity
+                wide: root.wide
                 // A row that a model change takes away can read its roles once more before the view
                 // lets it go.
                 from: model.from ?? ""

@@ -107,20 +107,20 @@ Item {
                   main.requestActivate()
                   events.keyClick(Qt.Key_J, Qt.NoModifier, -1)
                   check(test.shell.listPane.currentIndex === row, "J does not move the hidden list")
-                  check(test.pages.layoutControl.value === "classic", "Classic is the default layout")
+                  check(test.pages.styleControl.value === "classic", "Classic is the default style")
                   check(!Theme.islands, "classic draws no islands")
-                  test.click(test.find(test.pages.layoutControl, "Islands"))
+                  test.click(test.find(test.pages.styleControl, "Islands"))
               } },
             { what: "Islands applies at once", until: () => Theme.islands,
               then: () => {
-                  check(test.settings.appearance.layout === "islands", "the layout is kept")
+                  check(test.settings.appearance.layout === "islands", "the style is kept")
                   check(Theme.navGround === Theme.chrome, "the navigation sits on the chrome")
                   check(Qt.colorEqual(Theme.chrome, Theme._palette.chrome), "islands read the island chrome")
-                  test.click(test.find(test.pages.layoutControl, "Inverted"))
+                  test.click(test.find(test.pages.styleControl, "Inverted"))
               } },
             { what: "Inverted applies at once", until: () => Theme.inverted,
               then: () => {
-                  check(test.settings.appearance.layout === "inverted", "the layout is kept")
+                  check(test.settings.appearance.layout === "inverted", "the style is kept")
                   check(Theme.islands, "inverted islands are islands")
                   test.click(test.find(test.pages.themeControl, "Dark"))
               } },
@@ -129,11 +129,21 @@ Item {
             { what: "Dark inverted islands", until: () => Theme.current === "system-dark",
               then: () => {
                   check(Theme.chrome.hslLightness > Theme.island.hslLightness, "inverted: the chrome is lighter than the island")
-                  test.click(test.find(test.pages.layoutControl, "Islands"))
+                  test.click(test.find(test.pages.styleControl, "Islands"))
               } },
             { what: "Dark islands", until: () => !Theme.inverted && Theme.islands,
               then: () => {
                   check(Theme.chrome.hslLightness < Theme.island.hslLightness, "islands: the chrome is darker than the island")
+                  check(test.pages.layoutControl.value === "right" && !test.shell.paged, "Right is the default layout")
+                  test.click(test.find(test.pages.layoutControl, "Full"))
+              } },
+            { what: "Full applies at once", until: () => test.shell.paged,
+              then: () => {
+                  check(test.settings.appearance.readingPane === "full", "the layout is kept")
+                  test.click(test.find(test.pages.layoutControl, "Right"))
+              } },
+            { what: "Right again", until: () => !test.shell.paged,
+              then: () => {
                   test.click(test.find(test.pages.themeControl, "Light"))
               } },
             { what: "Light again", until: () => Theme.current === "system-light",
@@ -339,6 +349,7 @@ Item {
                   test.settings.appearance.mode = "system"
                   test.settings.appearance.density = "compact"
                   test.settings.appearance.layout = "classic"
+                  test.settings.appearance.readingPane = "right"
                   main.requestActivate()
                   test.kept = test.settings
                   events.keyClick(Qt.Key_Escape, Qt.NoModifier, -1)

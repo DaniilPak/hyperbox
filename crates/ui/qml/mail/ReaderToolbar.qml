@@ -4,7 +4,8 @@ import QtQuick.Templates as T
 import Hyperbox.Ui
 
 // The toolbar above an open thread: Archive · Move · Star · Delete, and More at the far end.
-// `back` adds a Back button first (narrow windows). The first icon lines up with the subject.
+// `back` adds a Back button first (one page at a time), and `steps` Previous and Next before More
+// (the Full layout). The first icon lines up with the subject.
 // `place` names where the thread is: outside the Inbox, Archive reads "Move to Inbox" (E still
 // sends `archiveClicked()`, which the screen runs as a move to the Inbox); in Trash, Delete reads
 // "Delete forever" (the screen asks first).
@@ -13,6 +14,9 @@ T.ToolBar {
 
     property bool back: false
     readonly property alias moreButton: moreButton
+    property bool steps: false
+    property bool canStepBack: false
+    property bool canStepOn: false
     property bool deleteAvailable: true
     // Other buttons in place of the thread's (the Outbox: Edit draft, Delete draft), with no More.
     property Component actions: null
@@ -35,12 +39,15 @@ T.ToolBar {
     // buttons, the subject's 8 px and the 4 px gaps.
     readonly property bool labels: {
         const parts = [back ? backButton.implicitWidth : -1, archiveLabelled.implicitWidth, moveLabelled.implicitWidth,
-            starButton.implicitWidth, deleteAvailable ? deleteButton.implicitWidth : -1, 0, moreButton.implicitWidth]
+            starButton.implicitWidth, deleteAvailable ? deleteButton.implicitWidth : -1, 0,
+            steps ? previousButton.implicitWidth : -1, steps ? nextButton.implicitWidth : -1, moreButton.implicitWidth]
             .filter(w => w >= 0)
         return parts.reduce((sum, w) => sum + w, 8 + 4 * (parts.length - 1)) <= availableWidth
     }
 
     signal backClicked()
+    signal stepBackClicked()
+    signal stepOnClicked()
     signal archiveClicked()
     signal moveClicked()
     signal starClicked()
@@ -162,6 +169,27 @@ T.ToolBar {
                 text: root.subject
                 Accessible.ignored: !root.subjectShown
             }
+        }
+        IconButton {
+            id: previousButton
+            visible: root.threadActions && root.steps
+            enabled: root.canStepBack
+            size: "sm"
+            icon.name: "chevron-down"
+            iconRotation: 180
+            text: qsTr("Previous thread")
+            kbd: Keymap.hint("workspace.previous")
+            onClicked: root.stepBackClicked()
+        }
+        IconButton {
+            id: nextButton
+            visible: root.threadActions && root.steps
+            enabled: root.canStepOn
+            size: "sm"
+            icon.name: "chevron-down"
+            text: qsTr("Next thread")
+            kbd: Keymap.hint("workspace.next")
+            onClicked: root.stepOnClicked()
         }
         IconButton {
             size: "sm"
