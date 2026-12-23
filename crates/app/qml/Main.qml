@@ -842,11 +842,13 @@ Window {
         }
     }
 
-    // Reduced motion keeps fades and stops movement (Theme.fade).
+    // Reduced motion keeps fades and stops movement (Theme.fade). Nothing moves without shaders:
+    // the transitions are drawn with them.
     Binding {
         target: Theme
         property: "motionScale"
-        value: appearanceSettings.motion === "full" ? 1
+        value: !Graphics.shaders ? 0
+            : appearanceSettings.motion === "full" ? 1
             : appearanceSettings.motion === "reduced" ? 0
             : DesktopTheme.motionScale
     }

@@ -15,6 +15,12 @@ pub mod qobject {
         pub fn hyperbox_app_qt_quit();
         /// Ends the event loop when a component of `engine` fails to load (`quit.cpp`).
         pub fn hyperbox_app_exit_on_failed_load(engine: Pin<&mut QQmlApplicationEngine>);
+        include!("graphics.h");
+        /// Ends the event loop when Qt cannot start the main window's graphics (`graphics.cpp`).
+        pub fn hyperbox_app_exit_on_failed_graphics(
+            engine: Pin<&mut QQmlApplicationEngine>,
+            exit_code: i32,
+        );
     }
 
     extern "RustQt" {

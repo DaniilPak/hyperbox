@@ -27,3 +27,4 @@
 - For GPU-only problems, run the capture in a headless Weston: `weston --backend=headless --renderer=gl --idle-time=0 --socket=hbrepro`, then `WAYLAND_DISPLAY=hbrepro HYPERBOX_CAPTURE_PLATFORM=wayland hb.py capture …`.
 - If a window test finds no GL (`xvfb-run` has one), run `xvfb-run -a -s "-screen 0 1920x1200x24" python3 tools/hb.py qmltest …`: it also keeps the windows off the desktop.
 - `hb.py run` passes an argument it does not know, `--help` too, to the app and starts it on the Devel profile. Use only the arguments in `tools/hb.py`.
+- To see the drawing without a GPU (what a start with failed graphics shows), set `HYPERBOX_CAPTURE_BACKEND=software`. No shader or layer effect draws there: check a part that uses one.
