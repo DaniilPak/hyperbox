@@ -469,6 +469,23 @@ AppFrame {
     // Ctrl A checks every thread only while the list has the focus: in the reader it selects the
     // mail's text, and in an editor it selects the text (a page takes no shortcut override).
     KeyAction { action: "mail.selectAll"; enabled: root.mailKeys && !root.draftsView && root.inside(root.Window.activeFocusItem, list); onActivated: inbox.checkAll() }
+    // Select all and Select unread of the command palette and the selection menu: the loaded
+    // threads, wherever the focus is. The list then takes the focus, so the keys act on the
+    // selection.
+    readonly property bool canSelectAll: !draftsView && !outboxView && list.listView.count > 0
+    readonly property bool canSelectUnread: canSelectAll && inbox.unreadRows > 0
+    function selectAll() {
+        inbox.checkAll()
+        showSelected()
+    }
+    function selectUnread() {
+        inbox.checkUnread()
+        showSelected()
+    }
+    function showSelected() {
+        if (compact) showPage(1)
+        list.listView.forceActiveFocus()
+    }
     // Enter opens the cursor's thread; the checks and the bar stay.
     KeyAction {
         action: "mail.open"
