@@ -7,8 +7,9 @@ import Hyperbox.Ui
 import "../../../ui/tests/support"
 
 // Captures of the mail window in each layout (Settings › Appearance › Layout) on the real window
-// (Main.qml) in the demo, and in full view and with the pane closed. The out file's name picks the state, the theme, the style, the pane
-// and the window size:
+// (Main.qml) in the demo, in full
+// view and with the pane closed. The out file's name picks the state, the theme, the style, the
+// pane and the window size:
 //   hb capture crates/app/tests/capture/LayoutsApp.qml <dir>/thread-dark-classic-full-1280x800.png 1280 800 dark
 // States: list (as the window opens), thread (the fourth row clicked), reply (its reply box open),
 // selected (three rows checked), empty (a mailbox with no mail), search (a search that finds
@@ -60,7 +61,7 @@ Item {
         } else if (state === "selected") {
             for (const row of [1, 3, 4]) threads.toggleChecked(row)
         } else if (state === "empty") {
-            shell.go(-1, "archive", "")
+            shell.go(-1, "starred", "")
         } else if (state === "search") {
             shell.listPane.search.text = "zzz"
         }

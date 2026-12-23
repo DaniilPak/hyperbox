@@ -827,7 +827,10 @@ T.Control {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.verticalCenterOffset: -0.1 * Math.max(0, parent.height - height + padding)
                 property real padding: 0
-                onLoaded: padding = (item.topPadding ?? 0) + (item.bottomPadding ?? 0)
+                onLoaded: {
+                    if (item.room !== undefined) item.room = Qt.binding(() => rows.height)
+                    padding = Qt.binding(() => (item?.topPadding ?? 0) + (item?.bottomPadding ?? 0))
+                }
                 active: root.emptyState !== null && rows.count === 0 && !root.loading && !skeleton.active
                 sourceComponent: root.emptyState
             }

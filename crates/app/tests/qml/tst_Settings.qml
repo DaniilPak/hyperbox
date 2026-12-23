@@ -134,15 +134,15 @@ Item {
             { what: "Dark islands", until: () => !Theme.inverted && Theme.islands,
               then: () => {
                   check(Theme.chrome.hslLightness < Theme.island.hslLightness, "islands: the chrome is darker than the island")
-                  check(test.pages.layoutControl.value === "right" && !test.shell.paged, "Right is the default layout")
-                  test.click(test.find(test.pages.layoutControl, "Full"))
+                  check(test.pages.layoutControl.value === "right" && test.shell.beside, "Right is the default layout")
+                  test.click(test.find(test.pages.layoutControl, "Bottom"))
               } },
-            { what: "Full applies at once", until: () => test.shell.paged,
+            { what: "Bottom applies at once", until: () => test.shell.below,
               then: () => {
-                  check(test.settings.appearance.readingPane === "full", "the layout is kept")
+                  check(test.settings.appearance.readingPane === "bottom", "the layout is kept")
                   test.click(test.find(test.pages.layoutControl, "Right"))
               } },
-            { what: "Right again", until: () => !test.shell.paged,
+            { what: "Right again", until: () => test.shell.beside,
               then: () => {
                   test.click(test.find(test.pages.themeControl, "Light"))
               } },
