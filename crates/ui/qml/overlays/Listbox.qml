@@ -32,7 +32,13 @@ T.Popup {
     readonly property var items: options.map(o => typeof o === "string" ? { row: "option", value: o, label: o }
         : Object.assign({ row: o.heading !== undefined ? "heading" : o.separator ? "separator" : o.part ? "part" : "option" }, o))
 
-    readonly property bool hasIcons: items.some(o => o.icon)
+    // The rows on show. A closed list keeps its last ones: new options make no rows that nobody
+    // sees, and a list that closes on a choice does not make them again.
+    property var rows: []
+    property bool follows: false
+    onItemsChanged: if (follows) Qt.callLater(follow)
+    function follow() { if (follows && rows !== items) rows = items }
+    readonly property bool hasIcons: rows.some(o => o.icon)
 
     signal chosen(var value)
     signal picked(var value)
@@ -94,11 +100,15 @@ T.Popup {
     // On open, the keyboard is on the chosen value, else on the first option it can choose.
     onAboutToShow: {
         typed = ""
+        rows = items
+        follows = true
         const at = items.findIndex(o => o.value === value)
         go(enabledAt(at) ? at : step(-1, 1))
         list.positionViewAtIndex(list.currentIndex, ListView.Contain)
         list.forceActiveFocus()
     }
+
+    onAboutToHide: follows = false
 
     // .hb-listbox: width 280px at the default text size, max-height 320px, padding 4px, radius-lg.
     implicitWidth: Theme.px(280)
@@ -111,7 +121,7 @@ T.Popup {
     contentItem: ListView {
         id: list
         implicitHeight: Math.min(contentHeight, control.maximumHeight - control.topPadding - control.bottomPadding)
-        model: control.items
+        model: control.rows
         interactive: contentHeight > height
         clip: interactive
         boundsBehavior: Flickable.StopAtBounds

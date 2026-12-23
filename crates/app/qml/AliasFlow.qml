@@ -69,7 +69,7 @@ Item {
             note(draftId, { busy: false, error: undefined, naming: false, nameError: "", renamed: false })
             calls.run("suggest", { account })
             // Made while the person reads the list, so the click opens it at once.
-            if (!view.ready) compose.popupsOf(host).aliasSetup()
+            if (!view.ready) compose.popupsOf(host).prepareAliasSetup()
             return
         case "edited": return note(draftId, { nameError: "", renamed: false })
         case "another":

@@ -48,6 +48,7 @@ SettingGroup {
         if (!visible || (account?.id ?? -1) < 0) return
         calls.run("suggest", { account: account.id })
         calls.run("refresh", { account: account.id })
+        if (!view.ready) setupLoader.wanted = true
     }
     readonly property int accountId: account?.id ?? -1
     onAccountIdChanged: {
@@ -95,7 +96,8 @@ SettingGroup {
         })
     }
     function setUp() {
-        setupLoader.active = true
+        setupLoader.asynchronous = false
+        setupLoader.wanted = true
         setupLoader.item.start({ account: account, origin: "settings", resume: aliases.some(a => a.hosted.pending) })
     }
     function turn(alias, on) {
@@ -332,7 +334,11 @@ SettingGroup {
 
     Loader {
         id: setupLoader
-        active: false
+        // Made between the frames once the page shows an account with no alias, so the first click
+        // does not wait for it.
+        property bool wanted: false
+        active: wanted
+        asynchronous: true
         sourceComponent: AliasSetup {
             // The alias is ready while the person looks: it is theirs to paste.
             onPageChanged: if (page === "ready" && visible) root.copy(view.address)

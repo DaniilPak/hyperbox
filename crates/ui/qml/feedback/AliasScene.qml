@@ -217,6 +217,7 @@ Item {
                 width: 128 * root.u; height: width
                 source: "../images/alias-box@2x.png"
                 mipmap: true
+                asynchronous: true
             }
             // The letter, behind the box's front edge when it is in.
             Card {
@@ -249,6 +250,7 @@ Item {
                 width: 128 * root.u; height: width
                 source: "../images/alias-box-front@2x.png"
                 mipmap: true
+                asynchronous: true
             }
             // Your address: in the box, then under the glass, then outside as the alias.
             Card {

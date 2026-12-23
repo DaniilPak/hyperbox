@@ -1532,17 +1532,21 @@ Item {
                 }
             }
         }
-        // The first alias's setup, made on first use and kept.
+        // The first alias's setup, made on first use and kept: between the frames while the From
+        // list opens (`prepareAliasSetup`), so that neither the list nor the dialog waits for it.
         readonly property bool aliasSetupOpen: aliasSetupLoader.item?.visible ?? false
         Loader {
             id: aliasSetupLoader
             active: false
+            asynchronous: true
             sourceComponent: AliasSetup {
                 property string draftId
                 onBegan: address => aliasFlow.choose(draftId, address)
             }
         }
+        function prepareAliasSetup() { aliasSetupLoader.active = true }
         function aliasSetup() {
+            aliasSetupLoader.asynchronous = false
             aliasSetupLoader.active = true
             return aliasSetupLoader.item
         }
