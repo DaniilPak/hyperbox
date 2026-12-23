@@ -366,14 +366,28 @@ Window {
         // The person kept working at the quit's question: a quit from the system that waits
         // for the answer (macOS) gets it.
         function onQuitCancelled() { Platform.cancelQuit() }
-        // The main window was closed while compose windows stayed: the last of them quits as the
+        // The main window was closed while a compose window or a thread's window stayed: the last of them quits as the
         // main window would have, and a question about unsent mail shows the window again.
-        function onWindowClosed() {
-            const compose = shell.item.compose
-            if (window.visible || compose.windows.length || compose.quitting || window.runsInBackground()) return
-            if (compose.mayQuit()) compose.quit()
-            else window.bringToFront()
+        function onWindowClosed() { window.secondaryWindowClosed() }
+    }
+    Connections {
+        target: shell.item
+        function onReaderWindowClosed() { window.secondaryWindowClosed() }
+        function onWindowRequested() { window.bringToFront() }
+        // "All mail from …" in a thread's own window: the list of the main window shows it.
+        function onSenderSearchRequested(address) {
+            window.bringToFront()
+            window.onMail(() => {
+                shell.item?.showPage(1)
+                shell.item?.searchSender(address)
+            })
         }
+    }
+    function secondaryWindowClosed() {
+        const compose = shell.item.compose
+        if (window.visible || shell.item.secondaryWindows || compose.quitting || window.runsInBackground()) return
+        if (compose.mayQuit()) compose.quit()
+        else window.bringToFront()
     }
     // The tray glyph is the status (Hyperbox Brand hand-off): paper in the box while the Unified
     // Inbox has new mail (the sidebar's count), an empty box when it is clear. A bar that takes
@@ -812,9 +826,9 @@ Window {
             keepInBackground()
             return
         }
-        // A compose window keeps Hyperbox open, as in other mail apps; the last one to close
-        // quits (`onWindowClosed`).
-        if (shell.item?.compose.windows.length) {
+        // A compose window or a thread's window keeps Hyperbox open, as in other mail apps; the
+        // last one to close quits (`secondaryWindowClosed`).
+        if (shell.item?.secondaryWindows) {
             close.accepted = false
             if (shell.item.compose.flushDrafts()) hide()
             return
@@ -1219,6 +1233,11 @@ Window {
     KeyAction { action: "app.minimize"; firstKeyInMenu: true; enabled: Platform.nativeMenuBar; onActivated: window.showMinimized() }
     // The entry points of the native menu bar on macOS (MacMenuBar): what the rail, the keys and
     // the palette do, from the menu.
+    // The menu bar is the app's: Edit and Window act on the window in front, which can be a compose
+    // window or a thread's own window.
+    function frontWindow() {
+        return shell.item?.compose.windows.concat(shell.item.readerWindows).find(w => w.active) ?? window
+    }
     function toggleSettings() {
         if (window.settingsOpen) window.closeSettings()
         else window.showSettings(Qt.TabFocusReason)

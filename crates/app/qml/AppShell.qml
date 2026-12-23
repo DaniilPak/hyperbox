@@ -16,7 +16,7 @@ AppFrame {
     island: [pane, addedPane, summaryPane].find(p => p.visible) ?? null
 
     readonly property alias readerActions: actions
-    readonly property alias messageStack: stack
+    readonly property alias messageStack: pane.stack
     readonly property alias listPane: list
     // compact | comfortable (Settings › Appearance). Kept between runs.
     // compact | comfortable (Settings › Appearance).
@@ -264,7 +264,7 @@ AppFrame {
         pane.follow()
         readSoon()
         if (!draftsView) {
-            stack.pin(currentThread)
+            messageStack.pin(currentThread)
             prepareNeighbors.restart()
         }
         followThread()
@@ -287,17 +287,17 @@ AppFrame {
     function prepareThread(thread) {
         if (thread < 0) return
         reader.prefetch(thread)
-        stack.prepareThread(thread)
+        messageStack.prepareThread(thread)
     }
     Connections {
         target: reader
-        function onPrefetched(thread) { stack.prepareThread(thread) }
+        function onPrefetched(thread) { messageStack.prepareThread(thread) }
     }
 
     // A thread that shows after its loading state was on screen fades in; a fast one does not.
     onThreadShownChanged: {
         if (threadShown !== currentThread) return
-        if (loadStatus.seen) pane.fadeIn()
+        if (pane.loadSeen) pane.fadeIn()
         readSoon()
     }
 
@@ -306,21 +306,10 @@ AppFrame {
         threadId: root.currentThread
         draft: compose.replyLine?.message ?? -1
     }
-    readonly property var openMessages: reading.current?.open ?? ({})
     onMessagesChanged: {
         actions.refreshCurrent()
         if (!thread || threadShown !== currentThread) return
-        // New mail in the thread you read adds its card at the end; the reader does not move to
-        // it (ThreadFold README "The rule is frozen while the thread is open").
-        const visit = reading.observed === currentThread ? reading.recent.find(entry => entry.id === currentThread) : null
-        if (visit && !(messages[messages.length - 1].id in visit.open)) pane.stay()
-        reading.observe(currentThread, messages)
-    }
-    function openMessage(id) {
-        reading.setChoice("open", id, true)
-    }
-    function collapseMessage(id) {
-        reading.setChoice("open", id, false)
+        pane.observe(currentThread, messages)
     }
     // A background delivery can populate an empty list and select its first row.
     // Give the reader its normal read delay only while the person can see it.
@@ -434,28 +423,49 @@ AppFrame {
         list.search.input.forceActiveFocus()
     }
 
+    // "Open in new window": a window for each thread, raised when the same thread opens again. The
+    // windows go with the shell.
+    property var readerWindows: []
+    // Windows beside the main one that show mail: while one is open, closing the main window only
+    // hides it (Main.qml).
+    readonly property int secondaryWindows: compose.windows.length + readerWindows.length
+    signal readerWindowClosed()
+    // A thread's window asks for something that the main window shows.
+    signal windowRequested()
+    signal senderSearchRequested(string address)
+    Component { id: readerWindowComponent; ReaderWindow {} }
+    function openThreadWindow(thread) {
+        let win = readerWindows.find(w => w.threadId === thread)
+        if (!win) {
+            win = readerWindowComponent.createObject(root, { shell: root, threadId: thread, folder: root.folder, mailbox: root.mailbox, searching: inbox.searching })
+            win.closeRequested.connect(() => closeThreadWindow(win))
+            readerWindows = readerWindows.concat([win])
+        }
+        compose.raiseWindow(win)
+    }
+    function closeThreadWindow(win) {
+        if (!readerWindows.includes(win)) return
+        readerWindows = readerWindows.filter(w => w !== win)
+        win.release()
+        readerWindowClosed()
+    }
+    // The messages of the reader, or of the thread's window, that shows message `id`.
+    function stackWith(id) {
+        return [messageStack].concat(readerWindows.map(w => w.pane.stack)).find(s => s.messageOf(id)) ?? messageStack
+    }
+
     ReaderActions {
         id: actions
         parent: root
         shell: root
-        stack: stack
+        stack: root.messageStack
     }
     readonly property bool mailKeys: visible && mailContentActive && !overlay.visible && !actions.menusOpen && !globalMenusOpen
         && !compose.sheet.visible && !compose.inlineEditing && !list.search.input.activeFocus
-        && !stack.senderOpen
-    // Reader zoom (Hyperbox UI "Reader zoom"): the nearest step to `zoom`; the item at the top of
-    // the pane keeps its place while the pages lay out again. False when the zoom stays.
-    function zoomReaderTo(zoom) {
-        readerUsed()
-        const next = stack.nearestZoom(zoom)
-        if (next === stack.textZoom) return false
-        pane.stay()
-        stack.textZoom = next
-        return true
-    }
-    KeyAction { action: "view.zoomIn"; enabled: root.mailKeys && root.thread !== null; onActivated: root.zoomReaderTo(stack.stepZoom(1)) }
-    KeyAction { action: "view.zoomOut"; enabled: root.mailKeys && root.thread !== null; onActivated: root.zoomReaderTo(stack.stepZoom(-1)) }
-    KeyAction { action: "view.zoomReset"; enabled: root.mailKeys && root.thread !== null; onActivated: root.zoomReaderTo(1) }
+        && !messageStack.senderOpen
+    KeyAction { action: "view.zoomIn"; enabled: root.mailKeys && root.thread !== null; onActivated: pane.zoomTo(messageStack.stepZoom(1)) }
+    KeyAction { action: "view.zoomOut"; enabled: root.mailKeys && root.thread !== null; onActivated: pane.zoomTo(messageStack.stepZoom(-1)) }
+    KeyAction { action: "view.zoomReset"; enabled: root.mailKeys && root.thread !== null; onActivated: pane.zoomTo(1) }
     KeyAction { action: "mail.archive"; enabled: root.mailKeys && root.currentThread >= 0; onActivated: root.archive() }
     KeyAction { action: "mail.delete"; enabled: root.mailKeys && root.currentThread >= 0; onActivated: root.trash() }
     KeyAction { action: "mail.star"; enabled: root.mailKeys && root.currentThread >= 0; onActivated: root.toggleStar() }
@@ -511,7 +521,7 @@ AppFrame {
         flow: compose
         tracker: compose.sends
         pane: pane
-        stack: stack
+        stack: root.messageStack
         list: list
         inbox: inbox
         reader: reader
@@ -575,24 +585,24 @@ AppFrame {
             const accounts = root.accounts
             return accounts.length ? JSON.parse(Composer.internalDomains(root.internalDomainsText)) : []
         }
-        canReplyAllTo: id => stack.messageOf(id)?.can_reply_all === true
-        canReplyListTo: id => stack.messageOf(id)?.can_reply_list === true
+        canReplyAllTo: id => root.stackWith(id).messageOf(id)?.can_reply_all === true
+        canReplyListTo: id => root.stackWith(id).messageOf(id)?.can_reply_list === true
         workspaceActive: root.mailContentActive
-        menusOpen: !root.mailContentActive || overlay.visible || actions.menusOpen || root.globalMenusOpen || stack.senderOpen
+        menusOpen: !root.mailContentActive || overlay.visible || actions.menusOpen || root.globalMenusOpen || messageStack.senderOpen
         parent: root
         threadId: root.currentThread
         showDraftThread: (account, thread) => root.showDraftThread(account, thread)
         message: root.newestSent?.id ?? -1
-        threadMessages: root.allMessages.map(m => m.id).concat(stack.outgoing.map(o => o.messageId))
-        keyTarget: () => stack.keyTarget()
-        selectionOf: (id, done) => stack.selectionIn(id, done)
-        senderName: id => (stack.messageOf(id)?.from ?? "").split(" ")[0]
-        forwardedOf: id => stack.forwardedOf(id)
-        forwardBlocked: id => stack.forwardBlocked(id)
-        onReplyLeft: id => stack.focusReplyButton(id)
+        threadMessages: root.allMessages.map(m => m.id).concat(messageStack.outgoing.map(o => o.messageId))
+        keyTarget: () => messageStack.keyTarget()
+        selectionOf: (id, done) => messageStack.selectionIn(id, done)
+        senderName: id => (root.stackWith(id).messageOf(id)?.from ?? "").split(" ")[0]
+        forwardedOf: id => root.stackWith(id).forwardedOf(id)
+        forwardBlocked: id => root.stackWith(id).forwardBlocked(id)
+        onReplyLeft: id => messageStack.focusReplyButton(id)
         threadAccount: root.thread ? root.thread.account.address : ""
         offline: MailService.status === "Offline"
-        replyEditor: stack.replyEditor
+        replyEditor: messageStack.replyEditor
         toast: toast
         stage: sendStage
         onViewSentRequested: record => root.viewSent(record)
@@ -718,14 +728,14 @@ AppFrame {
     }
     // The box answers its own message: Reply all only when that message has more people.
     Binding {
-        target: stack.replyEditor
+        target: messageStack.replyEditor
         property: "canReplyAll"
-        value: compose.replying ? stack.messageOf(compose.replyMessage)?.can_reply_all === true : root.newestCanReplyAll
+        value: compose.replying ? messageStack.messageOf(compose.replyMessage)?.can_reply_all === true : root.newestCanReplyAll
     }
     Binding {
-        target: stack.replyEditor
+        target: messageStack.replyEditor
         property: "canReplyList"
-        value: compose.replying && stack.messageOf(compose.replyMessage)?.can_reply_list === true
+        value: compose.replying && messageStack.messageOf(compose.replyMessage)?.can_reply_list === true
     }
 
     // The mailbox on screen. `scope` is an account id, or -1 for all accounts; `mailbox`
@@ -2207,13 +2217,17 @@ AppFrame {
 
     // The reader keeps its place when no Thread is open (an empty reader, as the SearchEmpty
     // artboard shows), so the panes never shift.
-    ReaderPane {
+    ThreadPane {
         id: pane
+        shell: root
+        reader: reader
+        reading: reading
+        actions: actions
+        threadId: root.currentThread
+        thread: root.thread
+        messages: root.messages
         enabled: root.mailContentActive
-        zoomable: root.thread !== null
         onUsed: root.readerUsed()
-        onZoomStepped: steps => root.zoomReaderTo(stack.stepZoom(steps))
-        onZoomRequested: scale => pane.endPinch(root.zoomReaderTo(stack.textZoom * scale))
         Layout.topMargin: root.islandGap
         Layout.bottomMargin: root.islandGap
         Layout.rightMargin: root.islandGap
@@ -2222,127 +2236,43 @@ AppFrame {
         Layout.preferredWidth: root.readerMinimumWidth
         readerPad: root.tight ? 24 : 40
         // The open thread's newest message, once its cards show (not the last thread's).
-        anchor: root.threadShown === root.currentThread ? stack.newestCard : null
-        subjectItem: threadHeader.title
-        toolbar.subject: threadHeader.subject
-        topItem: y => stack.itemAt(y)
+        anchor: root.threadShown === root.currentThread ? messageStack.newestCard : null
         // The compact reader page lays out again when it shows.
         onVisibleChanged: place()
         toolbar.back: root.compact
-        // Reserve the toolbar row from selection so the cold preview starts at its final inset.
-        toolbarVisible: root.currentThread >= 0
-        toolbar.enabled: root.thread !== null
-        toolbar.opacity: root.thread ? 1 : 0
-        toolbar.place: actions.current && !actions.current.inInbox ? (actions.current.inTrash || actions.current.inSpam ? "trash" : "folder") : "inbox"
-        toolbar.deleteAvailable: actions.current?.canDelete ?? true
-        toolbar.starred: root.messages.some(m => m.starred)
+        stack.instantMotion: root.compact
+        stack.menusOpen: !root.mailContentActive || actions.menusOpen || root.globalMenusOpen || compose.sheet.visible
+        stack.replyMessage: compose.replyMessage
+        stack.replyLine: compose.replyLine
+        stack.outgoing: compose.sends.outgoingFor(root.threadShown)
+        stack.sends: compose.sends
 
         Connections {
             target: pane.toolbar
             function onBackClicked() { navigation.back() }
-            function onArchiveClicked() { root.archive("toolbar") }
-            function onDeleteClicked() { root.trash("toolbar") }
-            function onMoreClicked() {
-                const button = pane.toolbar.moreButton
-                actions.showThread(root.currentThread, button, 0, button.height, false, "toolbar")
-            }
-            function onMoveClicked() { actions.runCurrent("move", "toolbar") }
-            function onStarClicked() { root.toggleStar("toolbar") }
         }
-        ThreadHeader {
-            id: threadHeader
-            // A thread that could not load (old-mail.md R8) keeps the header from its row.
-            readonly property var row: root.thread === null && reader.failedThread >= 0
-                && reader.failedThread === root.currentThread ? root.rowHeader(root.currentThread) : null
-            visible: root.thread !== null || row !== null
-            Layout.fillWidth: true
-            subject: root.thread ? root.thread.subject : row?.subject ?? ""
-            tone: root.thread ? root.thread.account.tone : row?.tone ?? 1
-            // The account's icon or letter before its name (AccountMark).
-            readonly property var mark: root.accounts.find(a => a.id === (root.thread ? root.thread.account.id : row?.id ?? -1)) ?? null
-            accountIconPath: mark?.iconPath ?? ""
-            accountLetter: mark?.letter ?? ""
-            accountAvatar: mark?.avatar ?? ""
-            account: root.thread ? root.thread.account.name : row?.account ?? ""
-            address: root.thread ? root.thread.account.address : row?.address ?? ""
-            folders: root.thread ? root.thread.folders : []
-            starred: root.messages.some(m => m.starred)
-            noReply: root.thread?.noReply ?? false
-        }
-        // A thread that takes longer than delay-skeleton to load (LoadingEmptyKit,
-        // "Loading thread").
-        ReaderLoadStatus {
-            id: loadStatus
-            thread: root.currentThread
-            reader: reader
-            active: root.currentThread >= 0 && root.thread === null
-            Layout.fillWidth: true
-            Layout.topMargin: 14
-        }
-        // The messages: plain and HTML mail, remote images, attachments.
-        MessageStack {
-            matchHtmlMail: root.matchHtmlMail
-            replyAllFirst: root.defaultReplyAll
-            preparedPages: root.preparedPages
-            activeThreadId: root.currentThread
-            id: stack
-            instantMotion: root.compact
-            menusOpen: !root.mailContentActive || actions.menusOpen || root.globalMenusOpen || compose.sheet.visible
-            onMessageMenuRequested: (message, anchor, x, y, keyboard, page) => actions.showMessage(message, anchor, x, y, keyboard, page)
-            onComposeRequested: (kind, message) => {
+        Connections {
+            target: pane.stack
+            function onComposeRequested(kind, message) {
                 Analytics.count(({reply: "reply", replyAll: "reply_all", replyList: "reply_all", forward: "forward"})[kind] ?? "", "message_card")
                 compose.isReply(kind) ? compose.answer(kind, message) : compose.open(kind, message)
             }
-            replyMessage: compose.replyMessage
-            replyLine: compose.replyLine
-            onReplyLineOpened: compose.openLine()
-            onReplyLineDiscarded: compose.discardLine()
-            onDraftEditRequested: message => compose.editDraftMessage(message)
-            onDraftDiscardRequested: message => compose.discardDraftMessage(message)
-            onReplyCloseRequested: compose.closeReply()
-            onReplyRevealed: pane.stay()
-            // A fold's step: the fold stays where it is (rule 5).
-            onUnfolded: fold => pane.hold(fold)
-            onSenderSearchRequested: address => root.searchSender(address)
-            onSenderComposeRequested: address => compose.newMessageTo(address)
-            outgoing: compose.sends.outgoingFor(root.threadShown)
-            sends: compose.sends
-            onSendRetryRequested: outbox => compose.retrySend(outbox)
-            onSendEditRequested: outbox => compose.undo(outbox, compose, "card")
-            onAccountRequested: account => root.openAccountSettings(account)
-            Layout.fillWidth: true
-            messages: root.messages
-            accountId: root.thread?.account.id ?? -1
-            provider: {
-                const account = root.accounts.find(a => a.id === root.thread?.account.id)
-                return !account || account.signIn === "google" ? "Gmail" : account.name
-            }
-            gravatar: root.gravatar
-            companyLogos: root.companyLogos
-            senderFaces: root.senderFaces
-            history: reading
-            openMessages: root.openMessages
-            offline: root.thread !== null && JSON.parse(MailService.offlineJson).includes(root.thread.account.address)
-            blockRemoteImages: root.blockRemoteImages
-            reader: reader
-            flickable: pane.flickable
-            // The person chose a message: the page stays where they are.
-            onExpandClicked: id => { pane.stay(); root.readerUsed(); root.openMessage(id) }
-            onCollapseClicked: id => { pane.stay(); root.readerUsed(); root.collapseMessage(id) }
-            onDetailsKeyUsed: root.readerUsed()
-            onCopied: text => compose.showToast({ message: text })
-            onNotice: text => compose.notify(text)
-            onToast: (options, action) => compose.showToast(options, action)
-            onOpenUrl: link => Qt.openUrlExternally(link)
-            onMailtoRequested: link => compose.newMessageFromLink(link)
-            onCalendarRequested: root.calendarRequested(Qt.OtherFocusReason)
-            onLaunchRequested: (file, ask) => desktopFiles.launch(file, ask)
-            onFolderRequested: file => desktopFiles.showInFolder(file)
-        }
-        // Files go to the desktop through its portal; without one, through Qt.
-        AttachmentFiles {
-            id: desktopFiles
-            onLaunchFailed: (file, folder) => Qt.openUrlExternally(folder ? String(file).replace(/\/[^/]*$/, "") : file)
+            function onReplyLineOpened() { compose.openLine() }
+            function onReplyLineDiscarded() { compose.discardLine() }
+            function onDraftEditRequested(message) { compose.editDraftMessage(message) }
+            function onDraftDiscardRequested(message) { compose.discardDraftMessage(message) }
+            function onReplyCloseRequested() { compose.closeReply() }
+            function onReplyRevealed() { pane.stay() }
+            function onSenderSearchRequested(address) { root.searchSender(address) }
+            function onSenderComposeRequested(address) { compose.newMessageTo(address) }
+            function onSendRetryRequested(outbox) { compose.retrySend(outbox) }
+            function onSendEditRequested(outbox) { compose.undo(outbox, compose, "card") }
+            function onAccountRequested(account) { root.openAccountSettings(account) }
+            function onCopied(text) { compose.showToast({ message: text }) }
+            function onNotice(text) { compose.notify(text) }
+            function onToast(options, action) { compose.showToast(options, action) }
+            function onMailtoRequested(link) { compose.newMessageFromLink(link) }
+            function onCalendarRequested() { root.calendarRequested(Qt.OtherFocusReason) }
         }
         // One reply box per thread: the bar hides while the thread has a box, a reply draft or a
         // draft card, and while a reply of yours there has not settled: it comes back once the
@@ -2350,13 +2280,13 @@ AppFrame {
         Item {
             id: replyBarSlot
             readonly property bool wanted: root.thread !== null && !compose.replying && compose.replyLine === null
-                && !stack.messages.some(m => m.draft) && !compose.sends.holdsReplyBar(root.currentThread)
+                && !messageStack.messages.some(m => m.draft) && !compose.sends.holdsReplyBar(root.currentThread)
             // The bar answers your own message on its way when it is the thread's newest, else the
             // newest message that is no draft. It names who the reply goes to: the sender, or the
             // first recipient of your own message.
             readonly property var replyTargetView: {
-                const newest = stack.items[stack.items.length - 1]
-                const own = newest?.kind === "outgoing" ? stack.messageOf(compose.sends.replyTarget(root.currentThread)) : null
+                const newest = messageStack.items[messageStack.items.length - 1]
+                const own = newest?.kind === "outgoing" ? messageStack.messageOf(compose.sends.replyTarget(root.currentThread)) : null
                 return own ?? root.newestSent
             }
             readonly property string name: {
@@ -2449,7 +2379,7 @@ AppFrame {
                 name: replyBarSlot.name
                 canReplyAll: replyBarSlot.replyTargetView?.can_reply_all === true
                 replyAllFirst: root.defaultReplyAll
-                forwardOffline: replyBarSlot.replyTargetView !== null && stack.forwardBlocked(replyBarSlot.replyTargetView.id) !== ""
+                forwardOffline: replyBarSlot.replyTargetView !== null && messageStack.forwardBlocked(replyBarSlot.replyTargetView.id) !== ""
                 onReplyClicked: compose.reply(false)
                 onReplyAllClicked: compose.reply(true)
                 onForwardClicked: compose.forward()

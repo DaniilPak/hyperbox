@@ -52,8 +52,10 @@ T.ToolBar {
     // .hb-readerbar: padding 0 24px 0 calc(var(--reader-pad) - 8px), gap 4px.
     leftPadding: readerPad - 8
     // The reader is the pane at the window's top-right corner: the app's window buttons sit there,
-    // and More keeps 8 px from them. A wide reader's own inset is room enough.
-    rightPadding: Math.max(24, readerPad - 16, WindowFrame.buttonsRoom + 8)
+    // and More keeps 8 px from them. A wide reader's own inset is room enough. A reader in another
+    // window, which has the system's frame, sets this to 0.
+    property real buttonsRoom: WindowFrame.buttonsRoom
+    rightPadding: Math.max(24, readerPad - 16, buttonsRoom + 8)
     topPadding: 0
     bottomPadding: 0
     Accessible.name: qsTr("Thread actions")
