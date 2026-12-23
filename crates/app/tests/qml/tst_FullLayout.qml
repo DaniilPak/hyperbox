@@ -13,6 +13,7 @@ Item {
     height: 900
     readonly property bool busy: driver.busy
     property real opened: -1
+    property point at
     readonly property var list: shell.listPane
     readonly property var view: list.listView
     readonly property var reader: shell.readerPane
@@ -20,7 +21,7 @@ Item {
     TestEvent { id: input }
     QtObject { id: fakeWindow; signal closing(var event); function close() {} }
     Component.onCompleted: shell.compose.window = fakeWindow
-    AppShell { id: shell; width: test.width; height: test.height }
+    AppShell { id: shell; width: test.width; height: test.height; onReadingPaneRequested: v => readingPane = v }
 
     function check(ok, what) { if (!ok) console.error("FAIL: " + what) }
     function find(item, predicate) {
@@ -42,6 +43,12 @@ Item {
     function click(item, modifiers = Qt.NoModifier) {
         check(!!item, "a control to click")
         if (item) input.mouseClick(item, item.width / 2, item.height / 2, Qt.LeftButton, modifiers, -1)
+    }
+    // A command of the palette.
+    function run(id) {
+        const command = shell.paneItems().find(c => c.id === id)
+        check(!!command, "the palette has " + id)
+        command?.run()
     }
     function key(value, modifiers = Qt.NoModifier) { input.keyClick(value, modifiers, -1) }
     // One page beside the sidebar, up to the window's end.
@@ -162,7 +169,30 @@ Item {
                   key(Qt.Key_F8, Qt.ShiftModifier)
               } },
             { what: "Full keeps it too", until: () => shell.page === 2 && reader.visible && !list.visible,
-              then: () => { check(shell.currentThread === test.opened, "the same thread"); shell.toast.dismiss() } },
+              then: () => { check(shell.currentThread === test.opened, "the same thread"); run("toggleFullView") } },
+            { what: "the palette ends full view", until: () => !shell.fullView && list.visible && reader.visible,
+              then: () => run("layoutBottom") },
+            { what: "the palette puts the thread below the list", until: () => shell.readingPane === "bottom" && reader.mapToItem(shell, 0, 0).y > list.height / 2,
+              then: () => run("togglePane") },
+            { what: "the palette closes the pane", until: () => !shell.paneOpen && list.visible && !reader.visible,
+              then: () => run("layoutRight") },
+            { what: "a layout opens the pane", until: () => shell.readingPane === "right" && shell.paneOpen && reader.visible,
+              then: () => key(Qt.Key_F8) },
+            { what: "F8 closes it", until: () => !shell.paneOpen && !reader.visible && !!row(8),
+              then: () => {
+                  // The first click opens the pane, and the rows move under the second one.
+                  test.opened = threads.threadId(8)
+                  test.at = row(8).mapToItem(shell, row(8).width / 4, row(8).height / 2)
+                  input.mouseClick(shell, test.at.x, test.at.y, Qt.LeftButton, Qt.NoModifier, -1)
+              } },
+            { what: "the first click of a double click opens the thread", until: () => shell.paneOpen && reader.visible && !list.wide && shell.currentThread === test.opened && !!row(8),
+              then: () => {
+                  const now = row(8).mapToItem(shell, 0, 0).y
+                  check(test.at.y < now || test.at.y > now + row(8).height, "another row is under the pointer now")
+                  input.mouseClick(shell, test.at.x, test.at.y, Qt.LeftButton, Qt.NoModifier, -1)
+                  check(shell.currentThread === test.opened, "the second click opens no other thread")
+                  shell.toast.dismiss()
+              } },
             { what: "all closed", until: () => !shell.toast.visible && !shell.actionBar.visible }
         ]
     }
