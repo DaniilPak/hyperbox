@@ -68,7 +68,6 @@ Item {
             { what: "a new message", until: () => sheet.opened,
               then: () => {
                   compose.chooseFrom(false, "sam@example.com")
-                  write("rentals@cityflats.example", "The flat")
                   click(from.select.trigger)
               } },
             { what: "From offers to hide the address", until: () => from.select.list?.opened && row("hide"), then: () => click(row("hide")) },
@@ -89,6 +88,8 @@ Item {
               then: () => {
                   check(sheet.opened, "the message stays")
                   check(!from.notice.visible, "nothing is wrong")
+                  // The alias was asked for before the person was known: Send names it.
+                  write("rentals@cityflats.example", "The flat")
                   key(Qt.Key_Return, Qt.ControlModifier)
               } },
             { what: "the mail waits, and says for what", until: () => toast.visible && toast.message === "Hyperbox sends “The flat” when the alias is ready",
