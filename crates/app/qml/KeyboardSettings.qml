@@ -39,9 +39,9 @@ ColumnLayout {
     // A key that a key search found no action for, after "Clear search": the next recorder starts
     // with it ([{ keys, hint }]).
     property var waiting: []
-    // Esc is the page's: it ends a recording, a key search or a waiting key, or closes the presets.
+    // Esc is the page's: it ends a recording, a key search or a waiting key.
     readonly property bool wantsEsc: recordingAction !== "" || keySearch || waiting.length > 0
-        || presetControl.open || resetDialog.visible || presetDialog.visible
+        || resetDialog.visible || presetDialog.visible
 
     readonly property alias search: search
     readonly property alias searchRecorder: searchRecorder
