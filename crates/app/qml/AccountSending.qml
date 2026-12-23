@@ -27,7 +27,8 @@ ColumnLayout {
     // For tests and captures: the sent mail the "No signature yet" row searches (SignatureView).
     property string sentFixture
 
-    readonly property var addresses: account?.addresses ?? []
+    // An alias of Hyperbox (AccountAliases) is not here: it sends with no name and no signature.
+    readonly property var addresses: (account?.addresses ?? []).filter(a => !a.hosted)
     readonly property var own: addresses.find(a => a.own) ?? { address: account?.address ?? "", name: "", own: true, signature: null }
     readonly property var aliases: addresses.filter(a => !a.own)
     readonly property bool google: account?.signIn === "google"

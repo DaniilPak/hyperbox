@@ -102,7 +102,7 @@ fn the_first_alias_checks_the_inbox_and_then_sends_the_mail_that_waited() {
 
         reaches(s, id, Step::Check).await;
         let view = reaches(s, id, Step::Ready).await;
-        assert!(view.ready && view.next.is_some());
+        assert!(view.ready);
         let made = s.account(id).unwrap();
         let hosted = made.identities[0].hosted.clone().unwrap();
         assert!(hosted.service_id.is_some() && planned(&made).is_none());

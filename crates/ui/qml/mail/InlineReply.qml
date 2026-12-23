@@ -19,7 +19,11 @@ T.Control {
     // The addresses to send from, [{ name, address, tone }], and the one it is from.
     property var senders: []
     property string fromAddress
-    readonly property alias fromSelect: fromSelect
+    readonly property alias fromField: fromField
+    readonly property alias fromSelect: fromField.select
+    // As ComposeForm's.
+    property var aliasOffer: null
+    signal aliasAsked(string what, string value)
     readonly property bool showFrom: senders.length > 1
     signal fromChanged(string address)
     // The recipients' names, shown as chips.
@@ -252,25 +256,18 @@ T.Control {
         spacing: 0
 
         // The From line: the same columns as To under it.
-        ComposeField {
+        FromField {
+            id: fromField
             visible: root.showFrom
             Layout.fillWidth: true
-            label: qsTr("From")
-            labelFor: fromSelect.trigger
             labelWidth: fields.labelWidth
             leftPadding: 18
             rightPadding: 12
-
-            Select {
-                id: fromSelect
-                variant: "inline"
-                label: qsTr("From")
-                // Room for a name and its address.
-                listWidth: 360
-                options: root.senders.map(a => ({ value: a.address, label: a.name || a.address, hint: a.name ? a.address : "", account: a.tone }))
-                value: root.fromAddress
-                onActivated: address => { if (address !== root.fromAddress) root.fromChanged(address) }
-            }
+            senders: root.senders
+            address: root.fromAddress
+            offer: root.aliasOffer
+            onChosen: address => root.fromChanged(address)
+            onAliasAsked: (what, value) => root.aliasAsked(what, value)
         }
         RecipientFields {
             id: fields

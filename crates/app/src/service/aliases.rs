@@ -541,6 +541,17 @@ impl Service {
             .await
     }
 
+    /// Who the alias that Hyperbox still makes is for.
+    pub(crate) async fn note_planned(&self, id: AccountId, note: &str) -> Answer<()> {
+        self.change_aliases(id, |a| {
+            let planned = a.identities.iter_mut().find(|i| is_planned(i));
+            if let Some(hosted) = planned.and_then(|i| i.hosted.as_mut()) {
+                hosted.note = note.to_owned();
+            }
+        })
+        .await
+    }
+
     pub(crate) async fn switch_alias(&self, id: AccountId, alias: i64, on: bool) -> Answer<Alias> {
         self.change_alias(id, async |c| c.set_enabled(alias, on).await)
             .await

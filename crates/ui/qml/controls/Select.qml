@@ -15,6 +15,8 @@ import Hyperbox.Ui
 // An option is a string or { value, label, hint, detail, icon, account, color, disabled, reason }
 // (Listbox): `color` is the account mark's own color, as a calendar's; `detail` is a second line in
 // the list only (the trigger shows the label).
+// An option's `shown` is what the trigger shows in place of its label and hint. A list with parts
+// (Listbox) also has `picked(value)` and `acted(value)`, with the list still open.
 // `activated(value)` fires on a choice; the owner sets `value`. Click, Space, Enter, Alt Down, Up or
 // Down open the list with the keyboard on the value; a choice or Esc gives focus back here.
 T.Control {
@@ -53,8 +55,11 @@ T.Control {
     readonly property var items: options.map(o => typeof o === "string" ? { value: o, label: o } : o)
 
     signal activated(var value)
+    signal picked(var value)
+    signal acted(var value)
 
     readonly property var current: items.find(o => o.value === value) ?? null
+    readonly property string currentHint: current?.shown ? "" : current?.hint ?? ""
     readonly property bool inline: variant === "inline"
     readonly property bool showHover: enabled && (trigger.hovered || forceState === "hover")
     readonly property bool showActive: enabled && (trigger.down || forceState === "active")
@@ -141,20 +146,20 @@ T.Control {
                         Layout.minimumWidth: 0
                         // A field's value fills the row, so the chevron stays at the right padding
                         // for any text; with a hint, the hint fills instead.
-                        Layout.maximumWidth: root.inline || (root.current?.hint ?? "") !== "" ? Math.ceil(implicitWidth) : Number.POSITIVE_INFINITY
+                        Layout.maximumWidth: root.inline || root.currentHint !== "" ? Math.ceil(implicitWidth) : Number.POSITIVE_INFINITY
                         style: root.valueStyle ?? (root.inline ? Theme.text.control : root.fieldText)
                         color: !root.enabled ? Theme.fgDisabled : root.current ? Theme.fg : Theme.fgSubtle
                         elide: Text.ElideRight
-                        text: root.current ? root.current.label : root.placeholder
+                        text: root.current ? root.current.shown ?? root.current.label : root.placeholder
                     }
                     Label {
-                        visible: (root.current?.hint ?? "") !== ""
+                        visible: root.currentHint !== ""
                         Layout.fillWidth: !root.inline || root.constrainInlineWidth
                         Layout.minimumWidth: 0
                         style: root.inline ? Theme.text.control : root.fieldText
                         color: root.enabled ? Theme.fgSubtle : Theme.fgDisabled
                         elide: Text.ElideRight
-                        text: (root.inline ? "" : "· ") + (root.current?.hint ?? "")
+                        text: (root.inline ? "" : "· ") + root.currentHint
                     }
                 }
                 // .hb-select__chevron: turns up while the list is open.
@@ -235,6 +240,8 @@ T.Control {
                 trigger.forceActiveFocus(Qt.PopupFocusReason)
                 root.activated(v)
             }
+            onPicked: v => root.picked(v)
+            onActed: v => root.acted(v)
             onDismissed: move => {
                 trigger.forceActiveFocus(Qt.PopupFocusReason)
                 if (move !== 0) trigger.nextItemInFocusChain(move > 0).forceActiveFocus(move > 0 ? Qt.TabFocusReason : Qt.BacktabFocusReason)

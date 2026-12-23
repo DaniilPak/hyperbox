@@ -64,6 +64,14 @@ _Avoid_: Follow-up, nudge, snooze
 An address an Account sends from: its own address, or an alias the provider lets it use; each has the name people see and its own Signature. A reply is from the Identity the original was sent to.
 _Avoid_: Persona, send-as (Gmail's word)
 
+**Alias**:
+A second address that hides an Account's own: mail to it arrives in the Account's inbox, and an answer leaves from it (docs/adr/0030). Hyperbox's alias service makes it, and it is an Identity of the Account (in code `Identity::hosted`). An address the provider lets an Account send from is an Identity, not an Alias, on screen.
+_Avoid_: Masked address, burner, relay, anonymous address
+
+**Inbox check**:
+The one time that Hyperbox proves an inbox is the person's before its first Alias: the alias service mails a code and Hyperbox reads it. Nobody types it.
+_Avoid_: Verification, OTP, confirmation
+
 **Signature**:
 The text Hyperbox adds at the end of a Draft for its Identity; it follows a change of From until the person edits it.
 _Avoid_: Footer, sign-off

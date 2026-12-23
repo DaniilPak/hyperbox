@@ -9,6 +9,9 @@ import Hyperbox.Ui
 T.AbstractButton {
     id: root
 
+    // The inset line above the row: none on the card's first row.
+    property bool divider: parent ? parent.visibleChildren[0] !== root : true
+
     Layout.fillWidth: true
     implicitHeight: 44
     hoverEnabled: true
@@ -18,6 +21,7 @@ T.AbstractButton {
 
     background: Item {
         Rectangle {
+            visible: root.divider
             anchors { top: parent.top; left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 16 }
             height: 1
             color: Theme.lineStrong
@@ -41,14 +45,14 @@ T.AbstractButton {
                 anchors.centerIn: parent
                 name: root.icon.name !== "" ? root.icon.name : "plus"
                 size: 15
-                color: Theme.fgSubtle
+                color: root.enabled ? Theme.fgSubtle : Theme.fgDisabled
             }
         }
         Label {
             Layout.leftMargin: 12
             Layout.fillWidth: true
             style: Theme.text.label
-            color: root.hovered ? Theme.fg : Theme.fgMuted
+            color: !root.enabled ? Theme.fgDisabled : root.hovered ? Theme.fg : Theme.fgMuted
             text: root.text
         }
     }

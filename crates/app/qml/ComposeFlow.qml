@@ -77,7 +77,7 @@ Item {
 
     readonly property var accounts: JSON.parse(MailService.accountsJson)
     // Every address to send from: each account's own address, then its aliases, as
-    // { account, tone, address, name, own, signature } (`addresses` in accountsJson).
+    // { account, tone, address, name, own, hosted, signature } (`addresses` in accountsJson).
     readonly property var senders: accounts.reduce((all, a) => all.concat((a.addresses ?? [{ address: a.address, name: "", own: true, signature: null }])
         .map(s => Object.assign({}, s, { account: a.id, tone: a.tone }))), [])
     function sameAddress(a, b) { return String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase() }
@@ -85,7 +85,8 @@ Item {
     function senderOf(state) {
         if (!state) return null
         const mine = senders.filter(s => s.account === state.account)
-        return mine.find(s => state.from && sameAddress(s.address, state.from)) ?? mine.find(s => s.own) ?? null
+        return mine.find(s => state.from && sameAddress(s.address, state.from))
+            ?? mine.find(s => state.from && s.hosted?.former.some(f => sameAddress(f, state.from))) ?? mine.find(s => s.own) ?? null
     }
     // The sender with `address` (the From pickers, the last From of a new message).
     function senderAt(address) { return senders.find(s => sameAddress(s.address, address)) ?? null }
@@ -1302,8 +1303,11 @@ Item {
         // on its way to the Outbox goes there once.
         if (fileStatus(state) || sends.submitting(state.key) || !accounts.some(a => a.id === state.account) || textEditor.locked(state))
             return
+        const form = formOf(hostWhere(s => s.key === state.key) ?? sheet)
+        if (aliasFlow.holds(state, form)) return
         if (!options.checked && askBeforeSend(state, options))
             return
+        aliasFlow.leaves(state)
         Analytics.count(options.at ? "schedule_send" : "send", options.via ?? "button")
         const host = hostWhere(s => s.key === state.key) ?? sheet
         const watch = watchOf(formOf(host)?.sendButton ?? null, options.at ?? null)
@@ -1528,6 +1532,20 @@ Item {
                 }
             }
         }
+        // The first alias's setup, made on first use and kept.
+        readonly property bool aliasSetupOpen: aliasSetupLoader.item?.visible ?? false
+        Loader {
+            id: aliasSetupLoader
+            active: false
+            sourceComponent: AliasSetup {
+                property string draftId
+                onBegan: address => aliasFlow.choose(draftId, address)
+            }
+        }
+        function aliasSetup() {
+            aliasSetupLoader.active = true
+            return aliasSetupLoader.item
+        }
         function askPlain(opener) {
             plainAskLoader.active = true
             plainAskLoader.item.opener = opener
@@ -1535,6 +1553,12 @@ Item {
         }
     }
     ComposerPopups { id: popups }
+    function aliasSetup() { return popups.aliasSetup() }
+    // Aliases in From.
+    AliasFlow {
+        id: aliasFlow
+        compose: flow
+    }
     // Settings › Advanced (Main's `advancedSettings`): the person's own text editor.
     property QtObject editorSettings: null
     // "Open settings" on an editor that did not start: Settings › Advanced.
@@ -1850,7 +1874,8 @@ Item {
         const undo = via => flow.undo(r.outbox, slot, via ?? "toast")
         switch (target) {
         case "queued":
-            return { message: qsTr("Queued “%1” until you are back online").arg(subject), icon: "clock",
+            return { message: sends.waitsForAlias(r) ? qsTr("Hyperbox sends “%1” when the alias is ready").arg(subject)
+                         : qsTr("Queued “%1” until you are back online").arg(subject), icon: "clock",
                      action: qsTr("Undo"), kbd: Keymap.hint("app.undo"), tone: "", undo: true, act: undo }
         case "failed":
             // The main window's pill opens the Outbox, where the send waits; a compose window's
@@ -2377,6 +2402,7 @@ Item {
     Binding { target: flow.replyEditor; property: "attachments"; value: flow.filesOf(flow.replyState) }
     Binding { target: flow.replyEditor; property: "senders"; value: flow.senders }
     Binding { target: flow.replyEditor; property: "fromAddress"; value: flow.senderOf(flow.replyState)?.address ?? "" }
+    Binding { target: flow.replyEditor; property: "aliasOffer"; value: aliasFlow.offerFor(flow.replyState, popups.aliasSetupOpen) }
     Binding { target: flow.replyEditor; property: "canAttach"; value: !!flow.replyState && flow.replyState.account >= 0 }
     Binding { target: flow.replyEditor; property: "canSendAndArchive"; value: flow.canSendAndArchive(flow.replyState) }
     Binding { target: flow.replyEditor; property: "canSend"; value: !flow.fileStatus(flow.replyState) && flow.hasRecipient(flow.replyState, flow.replyEditor?.recipientEditor) }
@@ -2487,6 +2513,7 @@ Item {
         target: flow.replyEditor
         function onMoreClicked(anchor) { flow.openBookingMenu(anchor, flow.replyEditor) }
         function onFromChanged(address) { flow.chooseFrom(true, address) }
+        function onAliasAsked(what, value) { aliasFlow.ask(true, what, value) }
         function onAttachClicked() { flow.chooseFiles(flow.replyState) }
         function onFilesDropped(urls) { if (flow.replyState) flow.addFiles(flow.replyState.draftId, urls) }
         function onAttachmentOpened(i) { flow.previewFile(flow.replyState, flow.replyEditor, i) }
@@ -2560,6 +2587,8 @@ Item {
         onSnippetChosen: (index, from, to) => flow.insertSnippet(false, index, from, to)
         accounts: flow.senders
         fromAddress: flow.senderOf(flow.sheetState)?.address ?? ""
+        aliasOffer: aliasFlow.offerFor(flow.sheetState, popups.aliasSetupOpen)
+        onAliasAsked: (what, value) => aliasFlow.ask(false, what, value)
         recipients: flow.sheetState ? flow.sheetState.recipients : []
         inert: flow.sheetState !== null && flow.sends.submitting(flow.sheetState.key)
         sendButton.submitting: inert
@@ -2816,6 +2845,8 @@ Item {
             form.onSnippetChosen: (index, from, to) => flow.insertSnippet(w, index, from, to)
             form.accounts: flow.senders
             form.fromAddress: flow.senderOf(w.state)?.address ?? ""
+            form.aliasOffer: aliasFlow.offerFor(w.state, windowPopups.aliasSetupOpen)
+            form.onAliasAsked: (what, value) => aliasFlow.ask(w, what, value)
             form.recipients: w.state ? w.state.recipients : []
             form.inert: w.state !== null && flow.sends.submitting(w.state.key)
             form.sendButton.submitting: w.form.inert

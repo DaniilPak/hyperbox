@@ -33,6 +33,11 @@ Rectangle {
     signal backClicked()
 
     function scrollTop() { flick.contentY = 0 }
+    // Scrolls down until `item` stands over the place of a toast.
+    function clearToast(item) {
+        const below = item.mapToItem(flick.contentItem, 0, item.height).y + Theme.px(104) - (flick.contentY + flick.height)
+        if (below > 0) scroller.scrollBy(-below)
+    }
 
     // The tab change (NavStack show): the header and the groups come in from 35% opacity and 4 px
     // low over duration-pop (ease-enter), from `delay`, 16 ms apart in two steps.
@@ -88,7 +93,7 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         clip: true
 
-        WheelScroller { flickable: flick }
+        WheelScroller { id: scroller; flickable: flick }
 
         ColumnLayout {
             id: page

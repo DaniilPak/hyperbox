@@ -338,7 +338,11 @@ Item {
         removing = account
         MailService.countUnsent(account.id)
     }
-    function showToast(message, error) {
+    // `undo`: what the toast's Undo does; none without it.
+    property var toastUndo: null
+    function showToast(message, error, undo = null) {
+        toastUndo = undo
+        toast.action = undo ? qsTr("Undo") : ""
         toast.tone = error ? "error" : ""
         toast.icon = error ? "alert" : "check"
         toast.message = message
@@ -1397,6 +1401,8 @@ Item {
         signingIn: root.signingIn >= 0 && root.signingIn === root.accountId
         onBackClicked: root.accountId = -1
         onRenamed: name => MailService.updateAccount(root.account.id, name, root.account.tone)
+        onToasted: (message, undo) => root.showToast(message, false, undo)
+        onFailed: message => root.showToast(message, true)
         onColorChosen: tone => MailService.updateAccount(root.account.id, root.account.name, tone)
         onIconChosen: name => MailService.setAccountIcon(root.account.id, name)
         onAvatarUsed: MailService.useAccountAvatar(root.account.id)
@@ -2021,6 +2027,7 @@ Item {
 
     Toast {
         id: toast
+        onActionClicked: root.toastUndo?.()
     }
 
     // Says what is lost; Cancel has the focus, Ctrl Enter removes. "Open Outbox" closes the dialog

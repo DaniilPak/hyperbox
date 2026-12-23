@@ -131,6 +131,8 @@ async fn dispatch(op: &str, args: &Value) -> Answer<Value> {
             s.make_alias(account, name, text("note")).await.map(alias)
         }
         "rename" => s.rename_alias(account, id, text("name")).await.map(alias),
+        // The alias that Hyperbox still makes has no id: it takes the note along.
+        "note" if id <= 0 => s.note_planned(account, text("note")).await.map(done),
         "note" => s.note_alias(account, id, text("note")).await.map(alias),
         "switch" => s
             .switch_alias(account, id, args["on"] == true)

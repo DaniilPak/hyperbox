@@ -355,7 +355,7 @@ pub fn remove_identity(account: &mut Account, email: &str) {
 }
 
 /// The addresses as the composer's From and the account page show them: `[{ address, name,
-/// own, hosted: { id, note, enabled, used, lastUsed, pending } | null, signature: { stored, design, text, forNew, forReplies, aboveQuote } | null }]`, the
+/// own, hosted: { id, note, enabled, used, lastUsed, pending, former } | null, signature: { stored, design, text, forNew, forReplies, aboveQuote } | null }]`, the
 /// Account's own address first. `stored` is the stored form as it is kept (the composer carries
 /// it in a draft; `SignatureView` draws it); `design` is `custom` for the first form.
 pub fn view(account: &Account) -> Value {
@@ -398,6 +398,8 @@ fn hosted(identity: &Identity) -> Option<Value> {
         "used": hosted.used,
         "lastUsed": hosted.last_used.unwrap_or_default(),
         "pending": hosted.service_id.is_none(),
+        // A draft can still name an address that the alias had.
+        "former": hosted.former,
     }))
 }
 

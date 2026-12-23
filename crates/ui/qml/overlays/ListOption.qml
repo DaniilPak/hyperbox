@@ -27,12 +27,22 @@ T.ItemDelegate {
     // An icon name, or an account tone 1 … 8 (the account's mark) as the lead.
     property string iconName
     property int account: 0
+    // Other options of the list have an icon: the mark takes an icon's width, so the labels align.
+    property bool iconColumn: false
     // The mark's own color (a calendar's); else the account tone's.
     property color mark: "transparent"
     property bool current: false
     property bool showCheck: false
     property bool disabled: false
     property string reason
+    // The option works: a spinner in place of its icon. `failed`: its detail says why, in danger.
+    property bool busy: false
+    property bool failed: false
+    // A small button at the end, for another thing to do with this option ("Change the name").
+    property string actionIcon
+    property string actionText
+    readonly property alias actionButton: action.item
+    signal actionClicked()
     // Draws a state without input, for the gallery: hover.
     property string forceState: ""
 
@@ -53,7 +63,7 @@ T.ItemDelegate {
     focusPolicy: Qt.NoFocus
     Accessible.role: Accessible.ListItem
     Accessible.name: [text, address || hint || detail].filter(s => s !== "").join(", ")
-    Accessible.description: disabled ? reason : ""
+    Accessible.description: disabled ? reason : actionText
     Accessible.selected: checked
 
     contentItem: RowLayout {
@@ -68,14 +78,21 @@ T.ItemDelegate {
         }
         AccountMark {
             visible: control.account > 0 && !control.person
+            Layout.leftMargin: control.iconColumn ? Math.ceil((15 - implicitWidth) / 2) : 0
+            Layout.rightMargin: control.iconColumn ? Math.floor((15 - implicitWidth) / 2) : 0
             tone: control.account
             color: control.mark
         }
         Icon {
-            visible: control.account === 0 && control.iconName !== ""
+            visible: control.account === 0 && control.iconName !== "" && !control.busy
             name: control.iconName
             size: 15
             color: control.disabled ? Theme.fgDisabled : Theme.fgMuted
+        }
+        Spinner {
+            visible: control.busy
+            size: 15
+            decorative: true
         }
         // .hb-option__text: the label, then the hint 8 px after, on one baseline; both cut at the end.
         // .hb-option--person .hb-option__text: a column, gap 2px.
@@ -118,7 +135,7 @@ T.ItemDelegate {
             Label {
                 Layout.fillWidth: true
                 style: Theme.text.caption
-                color: control.disabled ? Theme.fgDisabled : Theme.fgSubtle
+                color: control.disabled ? Theme.fgDisabled : control.failed ? Theme.danger : Theme.fgSubtle
                 wrapMode: Text.WordWrap
                 text: control.detail
             }
@@ -157,8 +174,22 @@ T.ItemDelegate {
                 Layout.minimumWidth: 0
                 style: Theme.text.caption
                 color: control.disabled ? Theme.fgDisabled : Theme.fgSubtle
-                elide: Text.ElideRight
+                // An address keeps its domain.
+                elide: control.hint.includes("@") ? Text.ElideMiddle : Text.ElideRight
                 text: control.hint
+            }
+        }
+        Loader {
+            id: action
+            active: control.actionIcon !== ""
+            visible: active
+            sourceComponent: IconButton {
+                size: "sm"
+                onCard: true
+                focusPolicy: Qt.NoFocus
+                icon.name: control.actionIcon
+                text: control.actionText
+                onClicked: control.actionClicked()
             }
         }
         // .hb-option__check: a 15 px column on every option of a list that has a value.

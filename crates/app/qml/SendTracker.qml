@@ -126,7 +126,7 @@ Item {
         // blocked submission, and says nothing of the row.
         if (account.state === "signIn") return "auth"
         if (account.blocked?.submit) return "blocked"
-        if (offline) return "queued"
+        if (offline || waitsForAlias(r)) return "queued"
         if (r.attempts >= 1) return "retrying"
         // The loop sends due mail between the pages of a sync: a healthy send can wait a moment.
         return r.undoMs > 0 ? "overdue" : "waiting"
@@ -584,6 +584,12 @@ Item {
     }
     function schedule() { Qt.callLater(tracker.sync) }
 
+    // The engine keeps mail from an alias that is not made yet (docs/adr/0030).
+    function waitsForAlias(r) {
+        const from = String(r.state?.from ?? "").toLowerCase()
+        const sender = from && accounts.find(a => a.id === r.account)?.addresses?.find(a => a.address.toLowerCase() === from)
+        return !!sender?.hosted?.pending
+    }
     function accountFor(id) {
         if (!accounts.some(a => a.id === id)) return null
         return accountStates.find(s => s.id === id) ?? {}
