@@ -36,6 +36,7 @@ Item {
     function row(index) {
         return find(view, c => c.model?.threadId === threads.threadId(index) && c.subject !== undefined)
     }
+    property rect close
     function button(within, label) { return find(within, c => c.clicked !== undefined && c.text === label) }
     function sidebarRow(label) {
         return find(shell, c => c.clicked !== undefined && c.depth !== undefined && label.test(c.text))
@@ -63,6 +64,10 @@ Item {
               then: () => {
                   check(area(reader).x >= area(list).x + list.width - 1, "the pane is beside the list")
                   check(!button(reader.toolbar, "Back to list"), "no way back beside the list")
+                  const more = area(button(reader.toolbar, "More actions")), full = area(button(reader.toolbar, "Full view"))
+                  test.close = area(button(reader.toolbar, "Close pane"))
+                  check(more.x < full.x && full.x < test.close.x && full.x - more.x === test.close.x - full.x, "More, Full view and Close, evenly at the end")
+                  check(more.y === full.y && full.y === test.close.y, "on one line")
                   click(button(reader.toolbar, "Close pane"))
               } },
             { what: "the pane closes", until: () => !reader.visible,
@@ -101,6 +106,8 @@ Item {
             { what: "an open pane has the summary", until: () => shell.summaryPane.visible,
               then: () => {
                   check(!!button(shell.summaryPane, "Full view"), "Full view is in every state of the pane")
+                  const close = area(button(shell.summaryPane, "Close pane"))
+                  check(close.x === test.close.x && close.y === test.close.y, "Close keeps its place")
                   click(button(shell.summaryPane, "Close pane"))
               } },
             { what: "it closes from the summary", until: () => !shell.summaryPane.visible,

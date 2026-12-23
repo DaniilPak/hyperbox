@@ -21,7 +21,7 @@ AppFrame {
     signal readingPaneRequested(string value)
     // The pane is open or closed as the person left it, the same for right and bottom.
     property bool paneOpen: true
-    // Full view, a toggle in the pane (PaneButtons) for either layout: the list has the window,
+    // Full view, a toggle in the pane (ReaderToolbar) for either layout: the list has the window,
     // and each thread opens in its place, as in a compact window.
     property bool fullView: false
 
@@ -2317,6 +2317,22 @@ AppFrame {
         }
     }
 
+    // The pane's own buttons where no thread is open, at the same place as in the reader.
+    Component {
+        id: paneToolbar
+        ReaderToolbar {
+            ready: false
+            readerPad: Math.max(root.tight ? 24 : 40, Math.floor((width - Theme.readerColumnMax) / 2))
+            buttonsRoom: root.below ? 0 : WindowFrame.buttonsRoom
+            back: root.paged
+            closable: !root.paged
+            fullViewAvailable: root.fullViewAvailable
+            fullView: root.fullView
+            onBackClicked: root.leaveReader()
+            onFullViewClicked: root.toggleFullView()
+        }
+    }
+
     // F15 and F18: after an account is added, until a thread is picked (artboards ImapFirstSync,
     // ImapDone); in a first load. It takes the reader's place, with the reader's width
     // rule. Also with no thread while an account cannot sync.
@@ -2335,15 +2351,10 @@ AppFrame {
         Layout.fillHeight: true
         Layout.minimumWidth: root.readerMinimumWidth
         Layout.preferredWidth: root.readerMinimumWidth
-        PaneButtons {
-            anchors { left: parent.left; top: parent.top; margins: 8 }
-            height: 32
-            back: root.paged
-            closable: !root.paged
-            fullViewAvailable: root.fullViewAvailable
-            fullView: root.fullView
-            onLeaveClicked: root.leaveReader()
-            onFullViewToggled: root.toggleFullView()
+        Loader {
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            active: parent.visible
+            sourceComponent: paneToolbar
         }
         EmptyState {
             anchors.centerIn: parent
@@ -2405,15 +2416,10 @@ AppFrame {
         Layout.preferredWidth: root.readerMinimumWidth
         // Islands: the frame draws the island ground under it.
         color: root.islands ? "transparent" : Theme.canvas
-        PaneButtons {
-            anchors { left: parent.left; top: parent.top; margins: 8 }
-            height: 32
-            back: root.paged
-            closable: !root.paged
-            fullViewAvailable: root.fullViewAvailable
-            fullView: root.fullView
-            onLeaveClicked: root.leaveReader()
-            onFullViewToggled: root.toggleFullView()
+        Loader {
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            active: parent.visible
+            sourceComponent: paneToolbar
         }
         SelectionSummary {
             anchors.centerIn: parent
