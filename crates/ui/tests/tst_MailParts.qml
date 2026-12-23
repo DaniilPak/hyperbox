@@ -259,17 +259,40 @@ Item {
         check(!find(none, c => c instanceof RollingNumber && c.visible), "no number for 0")
         none.destroy()
 
-        // The rail: a small box keeps "99+", its tooltip has the exact number.
+        railCounts()
+    }
+
+    // The rail: the Mail button and each account's mark show their number, short over 999; the
+    // tooltip has the exact one.
+    function railCounts() {
         const rail = make(`AppRail { height: 600; mailCount: 14321; countUnread: true; accounts: [
             { tone: 1, name: "Work", new: 0, unread: 1234 }, { tone: 2, name: "Home", new: 2, unread: 0 }] }`)
         const mail = find(rail, c => c.objectName === "railMail")
-        check(find(mail, c => c instanceof RollingNumber).text === "99+", "the Mail button's box keeps 99+")
+        check(find(mail, c => c instanceof RollingNumber).text === "14k+", "the Mail button shows a short number")
         check(mail.text === "Mail · 14,321 unread", "the Mail button names the exact number, got " + mail.text)
-        const mark = name => find(rail, c => c.fresh !== undefined && c.text.startsWith(name))
-        check(mark("Work").fresh && mark("Work").text === "Work · 1,234 unread", "unread mail gives a mark its dot, got " + mark("Work").text)
-        check(!mark("Home").fresh && mark("Home").text === "Home", "no unread mail, no dot, got " + mark("Home").text)
+        const mark = name => find(rail, c => c.pill !== undefined && c.text.startsWith(name))
+        check(mark("Work").pill.visible && mark("Work").pill.text === "1.2k+" && mark("Work").text === "Work · 1,234 unread", "a mark shows its unread mail, got " + mark("Work").text)
+        check(!mark("Home").pill.visible && mark("Home").text === "Home", "no unread mail, no number, got " + mark("Home").text)
         rail.countUnread = false
-        check(!mark("Work").fresh && mark("Home").fresh && mark("Home").text === "Home · 2 new", "new mail gives the dot by default")
+        check(!mark("Work").pill.visible && mark("Home").pill.visible && mark("Home").pill.text === "2" && mark("Home").text === "Home · 2 new", "a mark shows its new mail by default")
+
+        // The number is whole on the chosen account: over its ring, inside the list that clips it,
+        // and inside the rail, at every length.
+        const ring = find(rail, c => c.objectName === "railRing")
+        rail.countUnread = true
+        rail.scopeIndex = 0
+        for (const n of [1, 42, 999, 9999, 999999]) {
+            rail.accounts = [{ tone: 1, name: "Work", new: 0, unread: n }, { tone: 2, name: "Home", new: 2, unread: 0 }]
+            const pill = mark("Work").pill, list = ring.parent
+            check(pill.text === Format.count(n), n + ": the mark's number, got " + pill.text)
+            check(mark("Work").corners.parent === list && mark("Work").corners.z > ring.z, n + ": the number is over the ring")
+            const left = pill.mapToItem(rail, 0, 0).x, right = left + pill.implicitWidth
+            const clip = list.parent.mapToItem(rail, 0, 0).x
+            check(left >= clip && right <= clip + list.parent.width && right <= rail.width - 2, n + ": the number is not cut, " + left + " to " + right)
+            check(find(pill, c => c instanceof RollingNumber).implicitWidth + 8 <= pill.implicitWidth, n + ": the pill holds its number")
+        }
+        rail.accounts = [{ tone: 1, name: "Work", new: 0, unread: 5, health: "signIn", healthText: "Sign-in expired" }, { tone: 2, name: "Home" }]
+        check(!mark("Work").pill.visible, "a problem replaces the number")
         rail.destroy()
     }
 
