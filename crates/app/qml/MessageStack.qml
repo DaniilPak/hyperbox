@@ -101,6 +101,29 @@ ColumnLayout {
         canForward: true
         quoteMissing: root.offline && root.messageOf(root.replyMessage)?.loading === true
         forwardOffline: root.forwardBlocked(root.replyMessage) !== ""
+        below: root.replyMessage < 0 || !root.flickable ? 0
+            : root.replyTop + height - root.flickable.contentY - root.flickable.height
+    }
+    // The box's place on the reader's page. mapToItem is not tracked: this follows each item the box
+    // is in.
+    readonly property real replyTop: {
+        let y = 0
+        for (let item = replyMessage < 0 ? null : replyEditor; item && item !== flickable?.contentItem; item = item.parent) y += item.y
+        return y
+    }
+    // The page follows the caret of the reply, above the row with Send: 12 px around its line.
+    function showCaret() {
+        const editor = replyEditor.editor
+        if (!editor.activeFocus || revealMotion.running || revealFollow.running) return
+        const line = editor.mapToItem(flickable.contentItem, editor.cursorRectangle)
+        const over = line.y - 12 - flickable.contentY
+        const under = line.y + line.height + 12 - (flickable.contentY + flickable.height - replyEditor.foot.height)
+        if (under > 0) flickable.contentY += Math.min(under, over)
+        else if (over < 0) flickable.contentY = Math.max(flickable.originY, flickable.contentY + over)
+    }
+    Connections {
+        target: root.replyEditor.editor
+        function onCursorRectangleChanged() { Qt.callLater(root.showCaret) }
     }
     // Forward needs the body and its files (old-mail.md Part 2): offline without the body, it
     // waits for the network. The reason, or "" when Forward works.
@@ -199,7 +222,9 @@ ColumnLayout {
         const fold = replyEditor.quoteFold
         if (fold.visible) {
             const foldBottom = bottom - replyEditor.height + fold.mapToItem(replyEditor, 0, fold.height).y + 12
-            if (foldBottom > target + f.height) target = Math.min(bottom - f.height, foldBottom - f.height)
+            // The row with Send lies over the box's part at the reader's bottom.
+            const covered = replyEditor.foot.height
+            if (foldBottom + covered > target + f.height) target = Math.min(bottom - f.height, foldBottom + covered - f.height)
         }
         return target
     }

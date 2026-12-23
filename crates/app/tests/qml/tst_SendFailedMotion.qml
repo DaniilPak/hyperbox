@@ -57,6 +57,13 @@ Item {
     }
     function endOfPage() { return Math.max(flick.originY, flick.originY + flick.contentHeight - flick.height) }
 
+    // The send's step just after the reader took a new size.
+    property string stepAtDrag
+    Connections {
+        target: shell.readerPane
+        enabled: test.stepAtDrag === "none"
+        function onWidthChanged() { Qt.callLater(() => test.stepAtDrag = test.compose.stage.plays[String(test.sent.key)]?.step ?? "") }
+    }
     property var log: []
     property var at: ({})
     Connections {
@@ -127,8 +134,8 @@ Item {
                   reply.editor.forceActiveFocus()
                   test.key(Qt.Key_Return, Qt.ControlModifier)
               } },
-            // A window that changes size during Edit's fade ends it: the box keeps what the
-            // person typed in it meanwhile.
+            // A drag of the divider between the list and the reader during Edit's fade ends it: the
+            // box keeps what the person typed in it meanwhile.
             { what: "sent again; Send now", until: () => test.newest()?.key !== test.sent.key && test.newest()?.shown === "pending" && toast.opened,
               then: () => {
                   test.sent = test.newest()
@@ -145,13 +152,14 @@ Item {
                   test.editKey = compose.replyState.key
                   reply.editor.insert(reply.editor.length, " Also 10.")
                   test.typed = reply.editor.getText(0, reply.editor.length)
-                  test.Window.window.width = 1270
+                  test.stepAtDrag = "none"
+                  shell.listPane.paneWidth = shell.listPane.width + 40
               } },
             { what: "the box keeps its text", until: () => compose.stage.idle && test.cardOf(test.sent) === null && compose.replying, then: () => {
+                  test.check(test.stepAtDrag === "", "the drag ends the fade in the same turn, got " + test.stepAtDrag)
                   test.check(test.typed.endsWith("Also 10.") && reply.editor.getText(0, reply.editor.length) === test.typed,
                              "what was typed stays, got " + reply.editor.getText(0, reply.editor.length))
                   test.check(compose.replyState.key === test.editKey, "the composition came back once")
-                  test.Window.window.width = 1280
               } },
         ]
     }
