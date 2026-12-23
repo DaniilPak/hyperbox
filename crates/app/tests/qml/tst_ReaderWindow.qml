@@ -9,7 +9,8 @@ import "../../../ui/tests/support"
 // reader's More opens the open one; the same thread twice is one window. The window keeps its
 // thread while the main window goes to another thread and mailbox. Its keys, bar and menus act on
 // its thread alone, a reply opens in a compose window, and Esc closes it. An archive there closes
-// it, also with the menu still open, and its Undo is in the main window.
+// it, also with the menu still open, and its Undo is in the main window; so does a delete. A
+// draft's row has no menu.
 Item {
     id: test
     readonly property bool busy: driver.busy
@@ -64,7 +65,21 @@ Item {
         windows: test.windows.concat(compose.windows)
         timeout: 4000
         steps: [
-            { what: "a thread is open", until: () => shell.thread !== null && view.count > 3, then: () => {
+            { what: "the list", until: () => shell.thread !== null && view.count > 3, then: () => compose.newMessageTo("lina@example.com") },
+            { what: "a new draft", until: () => compose.sheet.opened, then: () => {
+                compose.sheet.bodyEditor.insert(0, "Later")
+                compose.popOut(compose.sheet)
+            } },
+            { what: "it has a window", until: () => compose.windows.length === 1 && compose.windows[0].visible, then: () => {
+                compose.windows[0].close()
+                shell.go(-1, "drafts", "")
+            } },
+            { what: "the drafts", until: () => shell.draftsView && view.itemAtIndex(0)?.model.status === "draft", then: () => {
+                click(view.itemAtIndex(0), Qt.RightButton)
+                check(!actions.menu.visible, "a draft's row has no menu")
+                shell.go(-1, "inbox", "")
+            } },
+            { what: "a thread is open", until: () => shell.mailbox === "inbox" && shell.thread !== null && view.count > 3, then: () => {
                 test.open = shell.currentThread
                 test.other = shell.threads.threadId(2)
                 test.subject = shell.rowHeader(test.other).subject
@@ -155,23 +170,8 @@ Item {
                 check(!choice(actions.menu, "openWindow"), "no Open in new window for two threads")
                 actions.dismiss()
                 shell.threads.clearChecked()
-                compose.newMessageTo("lina@example.com")
+                shell.openThreadWindow(test.open)
             } },
-            { what: "a new draft", until: () => compose.sheet.opened, then: () => {
-                compose.sheet.bodyEditor.insert(0, "Later")
-                compose.popOut(compose.sheet)
-            } },
-            { what: "it has a window", until: () => compose.windows.length === 1 && compose.windows[0].visible, then: () => {
-                compose.windows[0].close()
-                shell.go(-1, "drafts", "")
-            } },
-            { what: "the drafts", until: () => shell.draftsView && view.itemAtIndex(0)?.model.status === "draft", then: () => {
-                click(view.itemAtIndex(0), Qt.RightButton)
-                check(!actions.menu.visible, "a draft's row has no menu")
-                shell.go(-1, "inbox", "")
-            } },
-            { what: "back in the inbox", until: () => shell.mailbox === "inbox" && row(test.open),
-              then: () => shell.openThreadWindow(test.open) },
             { what: "Delete in a window", until: () => ready(test.windows[0]), then: () => key(Qt.Key_Delete) },
             { what: "the deleted thread's window closes",
               until: () => test.closed === 5 && test.windows.length === 0 && shell.threads.rowOf(test.open) < 0 },

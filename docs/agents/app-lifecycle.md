@@ -11,6 +11,7 @@
 ## Quit
 - Closing a hidden window does not end a Qt app: it quits only when the last visible window closes.
 - `Qt.quit()` first closes every window, and a window that refuses its close cancels the quit. Main refuses while it runs in the background or while a compose window is open; a compose window refuses unless the quit flow runs.
+- A reader window (a thread in a window of its own) keeps the app open as a compose window does: `AppShell.secondaryWindows` lists both kinds, and Main counts that list. Both refuse their close, hide, and unload in a later turn, because Qt crashes when a window goes with a popup still in its exit transition.
 - **Every explicit quit goes through `Main.requestQuit()`** (Ctrl Q, the app menu, the tray's or the menu bar item's Quit, the More menu, the Dock menu). It runs the quit flow, which sets `compose.quitting`. The flow ends the app with `Platform.quit()` (Main's `quitApp`), never `Qt.quit()`: on macOS `Qt.quit()` goes through `[NSApp terminate:]`, which AppKit sends back to the app as a new quit request.
 - On macOS, a quit from the system (the Dock, AppleScript, a logout) is the quit Apple event: `menubar.mm` takes it, suspends it, runs the quit flow, and resumes it when the process ends (`Platform::ended`) or the person keeps working (`Platform.cancelQuit`). Never answer `NSTerminateLater` in `applicationShouldTerminate:`: AppKit then runs a modal loop that Qt's event loop cannot leave.
 - `QCoreApplication::exit()` emits `aboutToQuit` at once (Qt 6.7 and later), so a quit from C++ is queued, as `Qt.quit()` is.
