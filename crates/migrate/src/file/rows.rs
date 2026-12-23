@@ -43,7 +43,9 @@ pub struct AccountRow {
     pub semantics: MailSemantics,
     pub signatures: Option<Value>,
     pub icon: Option<Value>,
-    pub sync_days: Option<i64>,
+    /// The person's other choices for it, by name: `sync_days` (days of mail to keep, or
+    /// "all"), `unified` (false: not in the unified mailboxes), `archive_folder` ({id, name}).
+    pub choices: serde_json::Map<String, Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +61,7 @@ pub struct FolderRow {
 pub struct MessageRow {
     pub id: i64,
     pub account: i64,
+    /// [`super::message_key`].
     pub key: String,
     pub date: Timestamp,
     /// Bytes of the message as the server has it.

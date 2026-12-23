@@ -50,8 +50,20 @@ impl From<GrantId> for SecretKind {
 }
 
 impl SecretKind {
-    /// The name in the keyring's attributes. Never change one: stored secrets use it.
-    pub(crate) fn name(self) -> &'static str {
+    /// Every kind that belongs to an Account.
+    pub const OF_ACCOUNT: [SecretKind; 7] = [
+        SecretKind::Password,
+        SecretKind::CalendarPassword,
+        SecretKind::RefreshToken,
+        SecretKind::CalendarRefreshToken,
+        SecretKind::CalendarWriteRefreshToken,
+        SecretKind::CalendarRefreshTokenClient,
+        SecretKind::CalendarWriteRefreshTokenClient,
+    ];
+
+    /// The name in the keyring's attributes and in a Hyperbox file. Never change one: stored
+    /// secrets use it.
+    pub fn name(self) -> &'static str {
         match self {
             SecretKind::RefreshToken => "refresh-token",
             SecretKind::CalendarRefreshToken => "calendar-refresh-token",

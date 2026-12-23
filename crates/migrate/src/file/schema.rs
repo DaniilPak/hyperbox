@@ -31,7 +31,8 @@ CREATE TABLE themes (
     value TEXT NOT NULL
 );
 -- id: the account's key in this file, in the person's order. identities, mail, submit,
--- calendar, semantics, signatures, icon: JSON.
+-- calendar, semantics, signatures, icon: JSON. choices: a JSON object: 'sync_days' (days of
+-- mail to keep, or 'all'), 'unified' (false: not in the unified mailboxes), 'archive_folder'.
 CREATE TABLE accounts (
     id INTEGER PRIMARY KEY,
     address TEXT NOT NULL,
@@ -46,7 +47,7 @@ CREATE TABLE accounts (
     semantics TEXT NOT NULL,
     signatures TEXT,
     icon TEXT,
-    sync_days INTEGER
+    choices TEXT NOT NULL
 );
 -- role: 'Inbox', 'Sent', 'Drafts', 'Archive', 'Trash', 'Spam', 'All', 'Starred', 'Important'.
 CREATE TABLE folders (
@@ -55,7 +56,9 @@ CREATE TABLE folders (
     name TEXT NOT NULL,
     role TEXT
 );
--- key: 'id:' and the Message-ID, or 'sha:' and a hash of the message. data: the message as the
+-- key: 'id:' and the Message-ID; for a message without one 'sha:' and the SHA-256 (hex) of its
+-- Date, From and Subject fields, each with its white space as single spaces, one per line; a
+-- message without any of them has 'raw:' and the SHA-256 of its bytes. data: the message as the
 -- server has it (RFC 5322), zlib-compressed. size: its bytes before that. One row per message;
 -- the folders it is in are in message_folders.
 CREATE TABLE messages (

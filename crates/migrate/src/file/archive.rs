@@ -178,7 +178,7 @@ impl Archive {
     pub fn accounts(&self) -> Result<Vec<AccountRow>> {
         let mut statement = self.conn().prepare(
             "SELECT id, address, name, tone, profile, sender_name, identities, mail, submit,
-                 calendar, semantics, signatures, icon, sync_days
+                 calendar, semantics, signatures, icon, choices
              FROM accounts ORDER BY id",
         )?;
         let mut rows = statement.query([])?;
@@ -201,7 +201,7 @@ impl Archive {
                 semantics: json(r, 10)?,
                 signatures: json_or_none(r, 11)?,
                 icon: json_or_none(r, 12)?,
-                sync_days: r.get(13)?,
+                choices: json(r, 13)?,
             });
         }
         Ok(accounts)

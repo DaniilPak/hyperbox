@@ -1,5 +1,5 @@
 //! The Hyperbox file (docs/adr/0030): what one Hyperbox exports and another imports. No Qt, no
-//! network, no store: the app gives this crate the rows and takes them back.
+//! network, no store: the app gives this module the rows and takes them back.
 //!
 //! ```text
 //! Writer ──rows──▶ working file (the profile's folder) ──finish──▶ <name>.hyperbox
@@ -16,6 +16,7 @@
 //! limits every size. A row that does not read is an error or is skipped, never a panic.
 
 mod archive;
+mod key;
 mod lock;
 mod rows;
 pub mod schema;
@@ -25,6 +26,7 @@ mod writer;
 mod tests;
 
 pub use archive::{Archive, OpenError, is_locked, unpack};
+pub use key::message_key;
 pub use rows::{About, AccountRow, EventRow, FolderRow, Holder, MessageRow, Part, SignIn};
 pub use writer::Writer;
 

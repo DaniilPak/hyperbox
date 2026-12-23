@@ -387,14 +387,7 @@ impl Service {
         for account in saved {
             if adding::is_pending(&account) {
                 engine.remove_account(account.id).await?;
-                for kind in [
-                    SecretKind::Password,
-                    SecretKind::RefreshToken,
-                    SecretKind::CalendarRefreshToken,
-                    SecretKind::CalendarWriteRefreshToken,
-                    SecretKind::CalendarRefreshTokenClient,
-                    SecretKind::CalendarWriteRefreshTokenClient,
-                ] {
+                for kind in SecretKind::OF_ACCOUNT {
                     let _ = secrets.delete(account.id, kind).await;
                 }
                 continue;
@@ -593,15 +586,7 @@ impl Service {
         });
         self.backends.forget(id).await;
         if let Some(secrets) = &self.secrets {
-            for kind in [
-                SecretKind::Password,
-                SecretKind::CalendarPassword,
-                SecretKind::RefreshToken,
-                SecretKind::CalendarRefreshToken,
-                SecretKind::CalendarWriteRefreshToken,
-                SecretKind::CalendarRefreshTokenClient,
-                SecretKind::CalendarWriteRefreshTokenClient,
-            ] {
+            for kind in SecretKind::OF_ACCOUNT {
                 if let Err(e) = secrets.delete(id, kind).await {
                     log::warn!("a removed account's secret stays in the keyring: {e}");
                 }

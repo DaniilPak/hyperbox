@@ -43,7 +43,7 @@ fn account(key: i64, address: &str) -> AccountRow {
         semantics: MailSemantics::folders(),
         signatures: Some(json!({"ana@example.com": {"html": "<p>Ana</p>"}})),
         icon: None,
-        sync_days: Some(90),
+        choices: [("sync_days".into(), json!("all"))].into_iter().collect(),
     }
 }
 
@@ -223,8 +223,8 @@ fn a_writer_makes_the_file_again_with_more_rows() {
     let path = dir.path().join("Hyperbox.hyperbox");
     let w = writer(&dir, None);
     w.finish(&path, &|| true).unwrap();
-    assert!(w.has_message(1, "id:a@example.com").unwrap());
-    assert!(!w.has_message(1, "id:b@example.com").unwrap());
+    assert!(w.also_in(1, "id:a@example.com", &[]).unwrap());
+    assert!(!w.also_in(1, "id:b@example.com", &[]).unwrap());
     w.message(&message("id:b@example.com", &[1]), RAW).unwrap();
     w.finish(&path, &|| true).unwrap();
     assert_eq!(open(&path, None).unwrap().mail_size(1).unwrap().0, 2);
@@ -382,4 +382,24 @@ fn the_first_format_still_reads() {
     let path = dir.path().join("v1.hyperbox");
     std::fs::copy(&fixture, &path).unwrap();
     check(&open(&path, None).unwrap());
+}
+
+#[test]
+fn a_message_key_reads_the_same_from_the_message_and_from_its_headers() {
+    let key = |raw: &str| message_key(raw.as_bytes());
+    assert_eq!(
+        key("Message-ID: <a@example.com>\r\n\r\nHi"),
+        "id:a@example.com"
+    );
+    // No Message-ID: the header fields, however the server folds them, and not the body.
+    let whole = key(
+        "Date: Mon, 1 Jan 2024 10:00:00 +0000\r\nFrom: Ana <a@example.com>\r\nSubject: One\r\n two\r\n\r\nHi",
+    );
+    let listed = key(
+        "Subject: One  two\r\nFrom: Ana <a@example.com>\r\nDate: Mon, 1 Jan 2024 10:00:00 +0000\r\n\r\n",
+    );
+    assert!(whole.starts_with("sha:"));
+    assert_eq!(whole, listed);
+    // Nothing to tell it by but its bytes.
+    assert!(key("X-A: 1\r\n\r\nHi").starts_with("raw:"));
 }

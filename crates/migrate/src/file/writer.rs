@@ -85,7 +85,7 @@ impl Writer {
         let calendar = a.calendar.as_ref().map(serde_json::to_string).transpose()?;
         self.conn().execute(
             "INSERT INTO accounts (id, address, name, tone, profile, sender_name, identities,
-                 mail, submit, calendar, semantics, signatures, icon, sync_days)
+                 mail, submit, calendar, semantics, signatures, icon, choices)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 a.key,
@@ -101,7 +101,7 @@ impl Writer {
                 serde_json::to_string(&a.semantics)?,
                 json(&a.signatures),
                 json(&a.icon),
-                a.sync_days,
+                serde_json::to_string(&a.choices)?,
             ],
         )?;
         Ok(())
@@ -119,14 +119,33 @@ impl Writer {
         Ok(())
     }
 
-    /// The message is already in the file: nothing to download for it.
-    pub fn has_message(&self, account: i64, key: &str) -> Result<bool> {
+    /// Puts the message in more folders. `false`: the file does not have it, so its bytes must
+    /// come first.
+    pub fn also_in(&self, account: i64, key: &str, folders: &[i64]) -> Result<bool> {
+        let Some(id) = self.message_id(account, key)? else {
+            return Ok(false);
+        };
+        self.link(id, folders)?;
+        Ok(true)
+    }
+
+    fn message_id(&self, account: i64, key: &str) -> Result<Option<i64>> {
         Ok(self
             .conn()
-            .prepare_cached("SELECT 1 FROM messages WHERE account = ?1 AND key = ?2")?
-            .query_row(params![account, key], |_| Ok(()))
-            .optional()?
-            .is_some())
+            .prepare_cached("SELECT id FROM messages WHERE account = ?1 AND key = ?2")?
+            .query_row(params![account, key], |r| r.get(0))
+            .optional()?)
+    }
+
+    fn link(&self, message: i64, folders: &[i64]) -> Result<()> {
+        for folder in folders {
+            self.conn()
+                .prepare_cached(
+                    "INSERT OR IGNORE INTO message_folders (message, folder) VALUES (?1, ?2)",
+                )?
+                .execute(params![message, folder])?;
+        }
+        Ok(())
     }
 
     /// Adds a message with its bytes. A message with the same key is one message: the second
@@ -136,11 +155,7 @@ impl Writer {
             return Err(Error::Io("a message is too big for the file".into()));
         }
         let conn = self.conn();
-        let have: Option<i64> = conn
-            .prepare_cached("SELECT id FROM messages WHERE account = ?1 AND key = ?2")?
-            .query_row(params![row.account, row.key], |r| r.get(0))
-            .optional()?;
-        let id = match have {
+        let id = match self.message_id(row.account, &row.key)? {
             Some(id) => id,
             None => {
                 let mut packed = ZlibEncoder::new(Vec::new(), Compression::fast());
@@ -162,13 +177,7 @@ impl Writer {
                 conn.last_insert_rowid()
             }
         };
-        for folder in &row.folders {
-            conn.prepare_cached(
-                "INSERT OR IGNORE INTO message_folders (message, folder) VALUES (?1, ?2)",
-            )?
-            .execute(params![id, folder])?;
-        }
-        Ok(())
+        self.link(id, &row.folders)
     }
 
     /// Adds an event. The first of two with one uid stays: a second calendar of the account
