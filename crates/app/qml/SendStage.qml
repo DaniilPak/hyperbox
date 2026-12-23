@@ -1075,13 +1075,14 @@ Item {
     Connections {
         target: stage.tracker
         // In the turn of the change (rule 2): a banner that comes or goes on a card reads whether
-        // the page was at its end.
+        // the page was at its end. While a step runs, the answer from its start stays: the step
+        // keeps the page at its end, and a banner may have its place before this turn.
         function onRevisionChanged() {
             for (const r of stage.tracker.records) {
                 const p = stage.plays[String(r.key)]
                 if (!p) continue
                 const target = stage.tracker.target(r)
-                if (p.card && r.presented === "card" && (target === "failed") !== (stage.shownOf(r) === "failed"))
+                if (p.card && !p.step && r.presented === "card" && (target === "failed") !== (stage.shownOf(r) === "failed"))
                     p.atEnd = stage.pane.flickable.atYEnd
             }
             stage.countdown()
