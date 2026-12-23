@@ -27,7 +27,7 @@ fn draft() -> Draft {
     Draft {
         from: Some(Address {
             name: Some("Omar Nasser".into()),
-            email: "someone-else@example.net".into(),
+            email: "OMAR@example.org".into(),
         }),
         to: vec![Address {
             name: None,
@@ -160,7 +160,7 @@ async fn a_fixed_mail_date_dates_what_leaves_and_the_window_keeps_wall_time() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_message_from_an_identity_keeps_it_and_a_foreign_address_does_not() {
+async fn a_message_from_an_identity_keeps_it_and_a_foreign_address_is_refused() {
     let mut account = gmail_account();
     account.identities = vec![Identity {
         address: Address {
@@ -182,10 +182,10 @@ async fn a_message_from_an_identity_keeps_it_and_a_foreign_address_does_not() {
         .await
         .unwrap();
     run_for(11).await;
-    t.engine
-        .send(t.account, from("help@example.org.evil.example"), None, None)
-        .await
-        .unwrap();
+    // It must not leave from the Account's address either: nobody chose that one.
+    let foreign = from("help@example.org.evil.example");
+    let refused = t.engine.send(t.account, foreign, None, None).await;
+    assert!(matches!(refused, Err(Error::Invalid(_))), "{refused:?}");
     run_for(11).await;
     let sent = t.fake.script().sent.clone();
     let first = String::from_utf8_lossy(&sent[0].0);
@@ -195,11 +195,7 @@ async fn a_message_from_an_identity_keeps_it_and_a_foreign_address_does_not() {
         first.starts_with("From: Omar Nasser <Help@Example.org>\r\n"),
         "{first}"
     );
-    let second = String::from_utf8_lossy(&sent[1].0);
-    assert!(
-        second.starts_with("From: Omar Nasser <omar@example.org>\r\n"),
-        "{second}"
-    );
+    assert_eq!(sent.len(), 1);
 }
 
 #[tokio::test(start_paused = true)]

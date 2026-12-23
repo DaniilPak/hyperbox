@@ -708,21 +708,28 @@ impl Queue {
     /// The send time (ms) of the Account's next queued Outbox Message.
     #[cfg(test)]
     pub fn next_due(&self, account: AccountId) -> Result<Option<i64>> {
-        self.next_due_synced(account, i64::MAX)
+        self.next_due_synced(account, i64::MAX, &[])
     }
 
     /// The next send time of the Account's Outbox, without the Messages that its reply watches
     /// hold: someone replied first, or the Account has not synced since their time (`synced`,
-    /// ms; [`crate::replies`]).
-    pub fn next_due_synced(&self, account: AccountId, synced: i64) -> Result<Option<i64>> {
+    /// ms; [`crate::replies`]), and without those from an alias that is not made yet (`pending`,
+    /// [`crate::aliases::pending`]).
+    pub fn next_due_synced(
+        &self,
+        account: AccountId,
+        synced: i64,
+        pending: &[String],
+    ) -> Result<Option<i64>> {
         self.conn
             .query_row(
                 &format!(
                     "SELECT min(send_at) FROM outbox WHERE account = ?1 AND state = 'queued'
-                     AND held_ms IS NULL AND NOT {}",
-                    crate::replies::held_sql("?2")
+                     AND held_ms IS NULL AND NOT {} AND NOT {}",
+                    crate::replies::held_sql("?2"),
+                    crate::aliases::from_sql("?3")
                 ),
-                params![account.0, synced],
+                params![account.0, synced, json(&pending)?],
                 |r| r.get(0),
             )
             .db()
@@ -731,16 +738,17 @@ impl Queue {
     /// The Account's oldest Outbox Message due at `now` (ms), moved to `sending`.
     #[cfg(test)]
     pub fn claim_due(&mut self, account: AccountId, now: i64) -> Result<Option<Claimed>> {
-        self.claim_due_synced(account, now, i64::MAX)
+        self.claim_due_synced(account, now, i64::MAX, &[])
     }
 
-    /// [`Queue::claim_due`] without the Messages that their reply watches hold (see
+    /// [`Queue::claim_due`] without the Messages that must wait (see
     /// [`Queue::next_due_synced`]).
     pub fn claim_due_synced(
         &mut self,
         account: AccountId,
         now: i64,
         synced: i64,
+        pending: &[String],
     ) -> Result<Option<Claimed>> {
         let tx = self.conn.transaction().db()?;
         let row = tx
@@ -748,12 +756,13 @@ impl Queue {
                 &format!(
                     "UPDATE outbox SET state = 'sending', undo_window = 0 WHERE id = (
                      SELECT id FROM outbox WHERE account = ?1 AND state = 'queued' AND held_ms IS NULL
-                         AND send_at <= ?2 AND NOT {}
+                         AND send_at <= ?2 AND NOT {} AND NOT {}
                      ORDER BY send_at, id LIMIT 1)
                  RETURNING id, message_id, provider_thread, reply",
-                    crate::replies::held_sql("?3")
+                    crate::replies::held_sql("?3"),
+                    crate::aliases::from_sql("?4")
                 ),
-                params![account.0, now, synced],
+                params![account.0, now, synced, json(&pending)?],
                 |r| {
                     Ok((
                         r.get::<_, i64>(0)?,

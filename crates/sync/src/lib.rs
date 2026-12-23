@@ -29,6 +29,8 @@
 //! [`Store`]: hyperbox_core::contract::store::Store
 
 mod account;
+mod aliases;
+pub use aliases::MailNames;
 mod bodies;
 pub mod calendar;
 mod clock;
@@ -370,6 +372,8 @@ struct Inner {
     preload_slot: tokio::sync::Semaphore,
     /// The attachment cache, once [`Engine::open_files`] opened it.
     files: std::sync::OnceLock<Arc<files::Files>>,
+    /// Changes the headers of new mail ([`Engine::set_mail_names`]).
+    names: std::sync::OnceLock<Arc<dyn MailNames>>,
     /// The Outbox Messages of the newest sends as the reader shows them.
     previews: Arc<previews::Previews>,
     /// When each Account last synced, for the reply watches.
@@ -507,6 +511,7 @@ impl Engine {
             reader_slots: Arc::new(tokio::sync::Semaphore::new(bodies::AT_ONCE)),
             preload_slot: tokio::sync::Semaphore::new(1),
             files: std::sync::OnceLock::new(),
+            names: std::sync::OnceLock::new(),
             previews: Arc::default(),
             synced,
             watcher: Mutex::new(Some(watcher)),
@@ -559,20 +564,32 @@ impl Engine {
         self.update_accounts(vec![account]).await
     }
 
-    /// Saves a settings change that affects several accounts before refreshing the UI.
+    /// Saves a settings change that affects several accounts before refreshing the UI. The
+    /// queued Messages of an alias that is gone fail, and those of an alias that is ready now
+    /// leave.
     pub async fn update_accounts(&self, accounts: Vec<Account>) -> Result<()> {
-        let accounts = self
+        let changed = self
             .inner
             .db
             .call(move |state| {
+                let before = state.store.accounts()?;
                 state.store.update_accounts(&accounts)?;
-                Ok(accounts)
+                accounts
+                    .iter()
+                    .map(|new| {
+                        let failed = match before.iter().find(|old| old.id == new.id) {
+                            Some(old) => aliases::fail_gone(&state.queue.conn, old, new)?,
+                            None => Vec::new(),
+                        };
+                        Ok((new.id, failed))
+                    })
+                    .collect::<Result<Vec<_>>>()
             })
             .await?;
-        for account in accounts {
-            self.emit(Event::ThreadsChanged {
-                account: account.id,
-            });
+        for (account, failed) in changed {
+            self.outbox_failed(account, failed);
+            self.emit(Event::ThreadsChanged { account });
+            self.kick(account);
         }
         Ok(())
     }
@@ -619,6 +636,7 @@ impl Engine {
             in_flight: self.inner.in_flight.clone(),
             calendar_throttle: Default::default(),
             synced: Arc::clone(&self.inner.synced),
+            names: self.inner.names.get().cloned(),
             previews: Arc::clone(&self.inner.previews),
             blocked: Default::default(),
             sync_works: std::sync::atomic::AtomicBool::new(true),
@@ -1130,8 +1148,9 @@ impl Engine {
                 Ok((record, thread, known))
             })
             .await?;
-        draft.from = Some(sender(&record, draft.from.take()));
-        let message_id = new_message_id(&record.address);
+        let from = aliases::sender(&record, draft.from.take())?;
+        let message_id = new_message_id(aliases::message_id_address(&record, &from));
+        draft.from = Some(from);
         let now = self.inner.clock.now_ms();
         let date = self.inner.clock.mail_date(now);
         let send_at = match at {
@@ -1588,21 +1607,6 @@ async fn stop(task: JoinHandle<()>) {
     task.abort();
     // The loop never ends by itself, so the result is always "cancelled".
     let _ = task.await;
-}
-
-/// The From of a Message the Account sends: `from` when it is the Account's address or one of
-/// its identities (as the Account spells it), else the Account's address. The name stays.
-fn sender(account: &Account, from: Option<Address>) -> Address {
-    let name = from.as_ref().and_then(|f| f.name.clone());
-    let wanted = from.as_ref().map_or("", |f| f.email.trim());
-    let email = account
-        .identities
-        .iter()
-        .map(|i| i.address.email.as_str())
-        .find(|e| e.eq_ignore_ascii_case(wanted))
-        .unwrap_or(&account.address)
-        .to_owned();
-    Address { name, email }
 }
 
 /// A new Message-ID (without angle brackets) in the domain of the sender's address.

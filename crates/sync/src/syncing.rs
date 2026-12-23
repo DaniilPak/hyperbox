@@ -74,7 +74,7 @@ impl Worker {
                     continue;
                 }
                 let map = self.folders_for(&changes).await?;
-                let steps = parse_page(account, changes, &map, Read::History);
+                let steps = self.read_page(changes, map, Read::History).await?;
                 let saved = self
                     .db
                     .call(move |s| save(s, account, steps, None, false, false))
@@ -175,10 +175,7 @@ impl Worker {
             }
             let map = folders.clone();
             let read = if full { Read::History } else { Read::Changes };
-            let steps =
-                tokio::task::spawn_blocking(move || parse_page(account, page.changes, &map, read))
-                    .await
-                    .map_err(|e| Error::Storage(format!("a parse task stopped: {e}")))?;
+            let steps = self.read_page(page.changes, map, read).await?;
             let next = page.cursor.clone();
             let mut saved = self
                 .db
@@ -475,10 +472,7 @@ impl Worker {
         } else {
             Read::History
         };
-        let steps =
-            tokio::task::spawn_blocking(move || parse_page(account, page.changes, &folders, read))
-                .await
-                .map_err(|e| Error::Storage(format!("a parse task stopped: {e}")))?;
+        let steps = self.read_page(page.changes, folders, read).await?;
         let check_history = from.is_none() && replacement.is_none() && current.is_some();
         let events = self.events.clone();
         let (changed, copies) = self
@@ -540,11 +534,7 @@ impl Worker {
             page => page?,
         };
         let folders = self.folders_for(&page.changes).await?;
-        let steps = tokio::task::spawn_blocking(move || {
-            parse_page(account, page.changes, &folders, Read::History)
-        })
-        .await
-        .map_err(|e| Error::Storage(format!("a parse task stopped: {e}")))?;
+        let steps = self.read_page(page.changes, folders, Read::History).await?;
         let (cursor, more) = (page.cursor, page.more);
         let saved = self
             .db
@@ -645,11 +635,7 @@ impl Worker {
                 .map(Change::Summary)
                 .collect::<Vec<_>>();
             let folders = self.folders_for(&changes).await?;
-            tokio::task::spawn_blocking(move || {
-                parse_page(account, changes, &folders, Read::History)
-            })
-            .await
-            .map_err(|e| Error::Storage(format!("a parse task stopped: {e}")))?
+            self.read_page(changes, folders, Read::History).await?
         };
         let key = query.clone();
         let more = page.more;
@@ -687,6 +673,28 @@ impl Worker {
         }
         self.report_copies(copies);
         Ok((hits, more))
+    }
+
+    /// Parses a page, with the real people of the mail that came through an alias.
+    async fn read_page(
+        &self,
+        changes: Vec<Change>,
+        folders: HashMap<String, FolderId>,
+        read: Read,
+    ) -> Result<ParsedPage> {
+        let account = self.account;
+        let mut page =
+            tokio::task::spawn_blocking(move || parse_page(account, changes, &folders, read))
+                .await
+                .map_err(|e| Error::Storage(format!("a parse task stopped: {e}")))?;
+        if let Some(names) = &self.names {
+            let mails = page.steps.iter_mut().filter_map(|step| match step {
+                Step::Save(m) => Some(&mut m.0),
+                _ => None,
+            });
+            names.translate(account, mails.collect()).await;
+        }
+        Ok(page)
     }
 
     /// The server's Folders into the store; returns remote id → local id.

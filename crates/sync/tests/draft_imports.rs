@@ -50,7 +50,7 @@ fn editor(account: AccountId, revision: i64) -> EditorDraft {
         content: Draft {
             from: Some(Address {
                 name: None,
-                email: "author@example.com".into(),
+                email: "omar@example.org".into(),
             }),
             to: vec![Address {
                 name: None,

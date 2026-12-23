@@ -105,7 +105,14 @@ impl Worker {
                         crate::replies::waits_for_sync(&s.queue.conn, account, now, synced)?;
                     // If the worker stops while SQLite is claiming the row, dropping the
                     // undelivered result must release the claim as well.
-                    let claimed = s.queue.claim_due_synced(account, now, synced)?.map(|row| {
+                    let record = crate::local::account(s.store.as_ref(), account)?;
+                    let pending = crate::aliases::pending(&record);
+                    let due = s.queue.claim_due_synced(account, now, synced, &pending)?;
+                    let claimed = due.map(|mut row| {
+                        // The alias can have another name since the send.
+                        if let Ok(from) = crate::aliases::sender(&record, row.draft.from.clone()) {
+                            row.draft.from = Some(from);
+                        }
                         s.queue.outcomes.claimed(row.id, date);
                         // The check and the new time are one step, in the claim's call: else
                         // another Account's send could prune the parts between them, and the

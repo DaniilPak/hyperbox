@@ -90,7 +90,7 @@ impl World {
 
     async fn read(&self, raw: &str) -> MessageMeta {
         let (mut meta, _) = hyperbox_mime::parse(raw.as_bytes(), A, "r", None).unwrap();
-        self.directory.translate(A, &mut [&mut meta]).await;
+        self.directory.translate(A, vec![&mut meta]).await;
         meta
     }
 }
@@ -197,6 +197,10 @@ async fn mail_still_comes_in_when_the_service_does_not_answer() {
     w.service.set_reachable(false);
     let raw = format!("From: Lina <{reply}>\r\nTo: city.flats@alias.example\r\n\r\nHi");
     assert_eq!(w.read(&raw).await.from.email, reply);
+    // It does not ask again for each mail.
+    let asked = w.service.log().len();
+    w.read(&raw).await;
+    assert_eq!(w.service.log().len(), asked);
     w.service.set_reachable(true);
     // The answer to it goes to the address it shows.
     w.send("city.flats@alias.example", &reply).await.unwrap();
@@ -231,4 +235,14 @@ async fn only_the_code_of_a_check_that_runs_here_is_read() {
         .finish_check(&check, &code.await.unwrap())
         .await;
     assert_eq!(finished.unwrap().key, crate::demo::KEY);
+}
+
+#[tokio::test]
+async fn a_stranger_with_an_alias_of_their_own_is_asked_about_once() {
+    let w = world().await;
+    let raw = "From: Omar <omar.shop@alias.example>\r\nTo: sam@example.com\r\n\r\nHi";
+    assert_eq!(w.read(raw).await.from.email, "omar.shop@alias.example");
+    let asked = w.service.log().len();
+    w.read(raw).await;
+    assert_eq!(w.service.log().len(), asked);
 }

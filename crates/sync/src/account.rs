@@ -130,6 +130,8 @@ pub struct Worker {
     /// The engine's parses of the newest sends: what a send leaves for its server copy
     /// (`sending.rs`) comes from them, without a second parse of the same Message.
     pub(crate) previews: Arc<crate::previews::Previews>,
+    /// Changes the headers of new mail (`aliases.rs`).
+    pub(crate) names: Option<Arc<dyn crate::MailNames>>,
     /// The blocked services (contract v14d), until [`Worker::unblock`]. Kept in memory only:
     /// a new start tries each service once (docs/adr/0006, contract v14d).
     pub blocked: Mutex<HashMap<Service, (Blocked, Option<String>)>>,
@@ -431,7 +433,9 @@ impl Worker {
         self.db
             .call(move |s| {
                 let outbox = if outbox {
-                    s.queue.next_due_synced(account, synced)?
+                    let pending =
+                        crate::aliases::pending(&crate::local::account(s.store.as_ref(), account)?);
+                    s.queue.next_due_synced(account, synced, &pending)?
                 } else {
                     None
                 };

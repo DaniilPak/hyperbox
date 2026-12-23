@@ -2,9 +2,9 @@
 //! Account record, the key from the keyring, and the people from the service when a Message
 //! names one that is not known yet.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hyperbox_core::contract::model::{Account, AccountId, MessageMeta};
 use hyperbox_core::contract::source::{MailSubmission, SentCopy};
@@ -17,7 +17,9 @@ use crate::mail::{self, People, Person};
 
 /// New mail does not wait longer than this for the service: it then shows the service's own
 /// addresses, and [`Directory::translate`] can put the people in later.
-const LEARN_LIMIT: Duration = Duration::from_secs(10);
+const LEARN_LIMIT: Duration = Duration::from_secs(3);
+/// After a failed read of the people, new mail does not wait for the service this long.
+const REST: Duration = Duration::from_secs(30);
 
 pub struct Directory {
     client: Client,
@@ -36,6 +38,10 @@ struct Known {
     people: People,
     /// The newest contact it read.
     newest: i64,
+    /// Addresses in the service's domain that are nobody's reply address.
+    strangers: HashSet<String>,
+    /// The last read of the people failed then: some stored mail shows the service's addresses.
+    behind: Option<Instant>,
     check: Option<Check>,
 }
 
@@ -161,12 +167,12 @@ impl Directory {
     /// Makes new mail of the Account look as if no service were between the people: each reply
     /// address becomes the person it stands for. The code mail of a running check gives its
     /// code, and counts as read: Hyperbox read it.
-    pub async fn translate(&self, account: AccountId, mails: &mut [&mut MessageMeta]) {
+    pub async fn translate(&self, account: AccountId, mut mails: Vec<&mut MessageMeta>) {
         let waits = |k: &Known| k.check.is_some() || !k.domains.is_empty();
         if !self.accounts().get(&account).is_some_and(waits) {
             return;
         }
-        for meta in mails.iter_mut() {
+        for meta in &mut mails {
             if let Some(id) = meta.message_id.clone()
                 && self.take_code(account, &id)
             {
@@ -174,20 +180,10 @@ impl Directory {
             }
         }
         let mut wanted = Vec::new();
-        for meta in mails.iter_mut() {
+        for meta in &mut mails {
             wanted.extend(mail::addresses(meta).map(|a| a.email.trim().to_ascii_lowercase()));
         }
-        if self.unknown(account, &wanted)
-            && !matches!(
-                tokio::time::timeout(LEARN_LIMIT, self.learn(account, &wanted)).await,
-                Ok(Ok(()))
-            )
-        {
-            log::warn!(
-                "account {}: the people behind an alias are not known",
-                account.0
-            );
-        }
+        self.learn_soon(account, &wanted).await;
         let accounts = self.accounts();
         let Some(known) = accounts.get(&account) else {
             return;
@@ -196,9 +192,46 @@ impl Directory {
             let alias = known.aliases.iter().find(|a| a.id == Some(id))?;
             Some(alias.address.clone())
         };
-        for meta in mails.iter_mut() {
+        for meta in &mut mails {
             mail::from_service(meta, &known.own, &known.people, alias);
         }
+    }
+
+    /// [`Directory::learn`] for mail that must not wait long, nor fail.
+    async fn learn_soon(&self, account: AccountId, addresses: &[String]) {
+        let rests = |k: &Known| k.behind.is_some_and(|at| at.elapsed() < REST);
+        if !self.unknown(account, addresses) || self.accounts().get(&account).is_some_and(rests) {
+            return;
+        }
+        let learned = tokio::time::timeout(LEARN_LIMIT, self.learn(account, addresses)).await;
+        let failed = !matches!(learned, Ok(Ok(())));
+        if failed {
+            log::warn!(
+                "account {}: the people behind an alias are not known",
+                account.0
+            );
+        }
+        if let Some(known) = self.accounts().get_mut(&account) {
+            known.behind = failed.then(Instant::now);
+        }
+    }
+
+    /// The service's domains of an Account whose stored mail still shows its addresses, when it
+    /// is time to try again; empty otherwise.
+    pub fn behind(&self, account: AccountId) -> Vec<String> {
+        let accounts = self.accounts();
+        match accounts.get(&account) {
+            Some(k) if k.behind.is_some_and(|at| at.elapsed() >= REST) => k.domains.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The domains of the Account's aliases.
+    pub fn domains(&self, account: AccountId) -> Vec<String> {
+        let accounts = self.accounts();
+        accounts
+            .get(&account)
+            .map_or(Vec::new(), |k| k.domains.clone())
     }
 
     /// Whether an address (in lower case) is one of the service that is nobody known here.
@@ -208,6 +241,7 @@ impl Directory {
             addresses.iter().any(|a| {
                 known.domains.contains(&mail::domain(a))
                     && !known.people.contains_key(a)
+                    && !known.strangers.contains(a)
                     && !known.aliases.iter().any(|alias| alias.has(a))
             })
         })
@@ -221,6 +255,11 @@ impl Directory {
             let after = self.accounts().get(&account).map_or(0, |k| k.newest);
             let page = client.people(after).await?;
             if page.is_empty() {
+                if let Some(known) = self.accounts().get_mut(&account) {
+                    let nobody = |a: &&String| known.domains.contains(&mail::domain(a));
+                    let nobody: Vec<_> = addresses.iter().filter(nobody).cloned().collect();
+                    known.strangers.extend(nobody);
+                }
                 break;
             }
             self.remember(account, &page, true);
@@ -237,6 +276,7 @@ impl Directory {
             if in_order {
                 known.newest = known.newest.max(contact.id);
             }
+            known.strangers.remove(&contact.reply.to_ascii_lowercase());
             known.people.insert(
                 contact.reply.to_ascii_lowercase(),
                 Person {
