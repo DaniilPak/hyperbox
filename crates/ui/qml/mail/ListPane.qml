@@ -829,7 +829,7 @@ T.Control {
                 property real padding: 0
                 onLoaded: {
                     if (item.room !== undefined) item.room = Qt.binding(() => rows.height)
-                    padding = Qt.binding(() => (item?.topPadding ?? 0) + (item?.bottomPadding ?? 0))
+                    padding = (item.topPadding ?? 0) + (item.bottomPadding ?? 0)
                 }
                 active: root.emptyState !== null && rows.count === 0 && !root.loading && !skeleton.active
                 sourceComponent: root.emptyState

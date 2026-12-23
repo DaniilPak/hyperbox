@@ -125,7 +125,7 @@ Rectangle {
                             anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
                             spacing: root.small ? 4 : 5
                             Dot { strength: thread.chosen ? 0.24 : 0.14 }
-                            Bar { implicitWidth: thread.modelData[0]; strength: thread.chosen ? 0.52 : 0.26 }
+                            Bar { Layout.fillWidth: true; Layout.minimumWidth: 10; Layout.preferredWidth: thread.modelData[0]; Layout.maximumWidth: thread.modelData[0]; strength: thread.chosen ? 0.52 : 0.26 }
                             Bar { Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: thread.modelData[1]; Layout.maximumWidth: thread.modelData[1] * (root.below ? 2 : 1); strength: thread.chosen ? 0.24 : 0.14 }
                             Item { Layout.fillWidth: true; Layout.preferredWidth: 0 }
                             Bar { implicitWidth: root.small ? 6 : 8; strength: thread.chosen ? 0.24 : 0.14 }

@@ -44,8 +44,8 @@ T.Control {
     implicitWidth: Math.round(Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding))
     implicitHeight: Math.round(Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding))
     // .hb-empty: padding 48px 24px, gap 8px.
-    topPadding: low ? 16 : 48
-    bottomPadding: low ? 16 : 48
+    topPadding: 48
+    bottomPadding: 48
     leftPadding: 24
     rightPadding: 24
     spacing: 8
