@@ -27,6 +27,7 @@ Each lesson cost an agent time once. The rule comes first, then the reason.
 - A Popup is not an Item. A property that can hold a sheet or a dialog is a `QtObject`, not `Item`.
 - In a Popup, `parent` is the window's overlay, so `anchor: parent` in a Popover places it off the screen. Anchor a Popover to the control that opens it.
 - A signal or property cannot be named `left`, `right`, `top` or `bottom` on an Item: the anchor lines have these names.
+- A change handler (`onStateChanged`) runs before the bindings that depend on the same property. A function it calls that reads such a binding is one state behind: calculate the value inside the function.
 
 ## Making parts and keeping them
 - A Popup (ToolTip, Menu, Drawer) makes its `contentItem` and `background` when the popup is made, not when it opens. A part that every control holds goes in a Loader with `active: control.visible`; a costly hidden part is made only while visible.
@@ -35,12 +36,15 @@ Each lesson cost an agent time once. The rule comes first, then the reason.
 - A Repeater whose model is a JS array makes every delegate again when the array is built again. A delegate that animates gets a count model and reads its data by index (`Sidebar.qml` groups).
 - An object made from a `Component` keeps the context it was made in, and `createObject(parent)` makes `parent` its QObject parent (a later `parent` change moves only the visual parent). An object that must outlive its host is made with a longer-lived owner.
 - A QML singleton is made on first use. Touch it at load if it starts work (`tst_DesktopTheme.qml`).
+- A dialog that a click will probably open next is made before the click, with an asynchronous Loader and asynchronous images. Making it in the click costs several frames.
 
 ## Lists
 - Never give a ListView a Transition (`add`, `remove`, `displaced`), not even a disabled one, and never use `ListView.delayRemove` in a list whose model changes in batches: Qt 6.12 then shows rows of the wrong index. List motion is the delegate's own (`ListPane.qml`, `tst_ListPaneEdits`).
 - Never bind a ListView's `section.property` to state that changes with the mailbox: Qt 6.12 walks freed rows and crashes. `ListPane` keeps `"group"`, and the model gives every row an empty group when the view has none.
 - Lists set `reuseItems: true`. Text is `Text.NativeRendering` (through `Label`); `CurveRendering` costs 4 to 6 ms per frame in moving lists.
 - The kit `Select` makes its list on the first open: `select.list` is null until then.
+- A JavaScript array as a model makes every row again on each new value, so a text field in a row loses its text and focus. Assign the array only when its content changes, and keep the current index (`FromField`, `Listbox`).
+- A closed list must make no rows: bind its model to the open state, or each data change builds rows that nobody sees.
 
 ## Animations
 - An animation in a hidden part still runs and makes the render loop sync on every vsync (the app idled at 24% CPU). Every animation's `running` includes the part's `visible` (as `Spinner` and `ProgressLine` do). Count running animations through each object's `data` (`tst_SkeletonHidden`).
