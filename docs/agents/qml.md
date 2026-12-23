@@ -52,8 +52,11 @@ Each lesson cost an agent time once. The rule comes first, then the reason.
 - Never give a Behavior an `OpacityAnimator` with a zero duration: it never writes its end value back. Use a `NumberAnimation` for a fade that can be instant, and test the drawn `opacity` (`tst_ScrollBarReach`).
 - A Shape whose dash pattern or offset changes re-strokes on the CPU and polishes on every frame.
 - Never gate Send, Undo or archive on an animation: motion plays alongside. Use the app motion tokens.
-- To animate a change of layout, change the layout once and move pictures of the old and new pages with transforms and opacity (`PaneMotion`): a layout pass in each frame does not fit 4.17 ms.
-- A `ShaderEffectSource` in an item with opacity 0 takes no picture, because Qt skips the item. Keep it at 0.004 until it shows. After `scheduleUpdate()`, wait for one frame that the window drew (`Window.afterAnimating`) before the source changes: a `FrameAnimation` tick can come before the picture.
+- To animate a change of layout, change the layout once and move pictures of the old and new pages with transforms and opacity (`PaneMotion`): a layout pass in each frame does not fit 4.17 ms. An element that shows before and after goes from its old place to its new one: the pane tells its parts with `places()`, and `ListMorph` and `ReaderMorph` cut them out of the pictures. Two whole pictures that fade over each other look like a mistake.
+- A pane that opens or closes uses the sidebar's motion: `Theme.duration.slow` with `Theme.easing.standard`. A motion that ends in a picture must have the same pixels as the real page: compare its last frame with the page at rest, because a line 1 px off shows as a jump.
+- A `ShaderEffectSource` whose combined opacity is under 0.001 takes no picture, because Qt skips the item. Keep it at 0.004 until it shows, and do not nest two of these. With `live: false` its picture can come a frame late: wait for `scheduledUpdateCompleted` before the source changes, do not count frames.
+- Opacity applies to each node of an item, so a ground and a picture that fade together dim what is under them. Give the item `layer.enabled` for the fade.
+- A `Popup` goes to its new place after its parent changes. Calculate a correction from the parent, not from where the popup is on the screen.
 
 ## Scrolling and input
 - Qt's Flickable turns each wheel notch into a kinetic flick. Use `WheelScroller` (Hyperbox.Ui foundation). Its WheelHandler needs `acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad` (Wayland touchpad events are synthesized-by-system).

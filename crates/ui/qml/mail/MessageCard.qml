@@ -598,6 +598,11 @@ T.Control {
         Component.onCompleted: active = root.edge !== "" && root.edge !== "sent"
     }
 
+    // Its buttons, its time and its chevron, at the end of its header (ReaderPane.places).
+    function trails() {
+        return [{ item: headerEnd, x: headerEnd.mapToItem(root, 0, 0).x, y: header.mapToItem(root, 0, 0).y, height: header.height }]
+    }
+
     background: Item {
         // .hb-msg.is-focus: a collapsed card is one control, so its focus ring goes round the
         // whole card, outside the card shadow (shadow-card paints over it, as in CSS).
@@ -786,6 +791,7 @@ T.Control {
             // Reply and More reveal into the space after the sender. The timestamp and
             // disclosure keep the same position at the trailing edge throughout.
             RowLayout {
+                id: headerEnd
                 spacing: 0
                 Item {
                     id: actionSlot
