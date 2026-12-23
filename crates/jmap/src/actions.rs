@@ -17,6 +17,7 @@ use hyperbox_core::contract::model::{FlagChanges, Flags};
 use hyperbox_core::contract::source::{Action, Applied};
 use hyperbox_core::contract::{Error, Result};
 use hyperbox_net::Lane;
+use jiff::Timestamp;
 use serde_json::{Map, Value, json};
 
 use crate::api::{Api, Body, Call};
@@ -80,13 +81,17 @@ pub(crate) async fn append(api: &Api, folder: &str, raw: &[u8], flags: Flags) ->
             keywords.insert(keyword.into(), Value::Bool(true));
         }
     }
+    let mut email =
+        json!({ "blobId": blob, "mailboxIds": { folder: true }, "keywords": keywords });
+    // Without it the server takes the time of the import, and old mail looks new.
+    let date = hyperbox_mime::headers::date(raw).and_then(|at| Timestamp::from_second(at).ok());
+    if let Some(date) = date {
+        email["receivedAt"] = json!(date.min(Timestamp::now()).to_string());
+    }
     let session = api.session_in(Lane::Now).await?;
     let call = Call {
         name: "Email/import",
-        args: json!({
-            "accountId": session.account,
-            "emails": { "m": { "blobId": blob, "mailboxIds": { folder: true }, "keywords": keywords } },
-        }),
+        args: json!({ "accountId": session.account, "emails": { "m": email } }),
     };
     let answer = api.call_in(&[call], Lane::Now).await?.remove(0);
     if answer["created"].get("m").is_some() {

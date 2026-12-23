@@ -340,10 +340,14 @@ fn not_a_cursor(method: &str, cursor: Option<&SyncCursor>) -> Error {
     Error::CursorExpired(format!("{text:?} is not a Gmail {method} cursor"))
 }
 
-/// The labels of an inserted copy: its Folder, and the labels that carry its flags. Gmail has no
-/// answered state; DRAFT comes only from the drafts API.
+/// The labels of an inserted copy: its Folder (none for the archive view: archived mail has no
+/// label), and the labels that carry its flags. Gmail has no answered state; DRAFT comes only
+/// from the drafts API.
 fn insert_labels(folder: &str, flags: Flags) -> Vec<String> {
-    let mut ids = vec![folder.to_owned()];
+    let mut ids = Vec::new();
+    if folder != ARCHIVE_VIEW {
+        ids.push(folder.to_owned());
+    }
     for (label, on) in [
         (labels::UNREAD, !flags.seen),
         (labels::STARRED, flags.starred),

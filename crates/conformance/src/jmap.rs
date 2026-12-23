@@ -692,7 +692,8 @@ fn method(
                     continue;
                 }
                 let id = format!("i{}", state.emails.len() + 1);
-                let mut new = email(&id, "", "2026-11-21T09:00:00Z");
+                let received = wanted["receivedAt"].as_str();
+                let mut new = email(&id, "", received.unwrap_or("2026-11-21T09:00:00Z"));
                 new["blobId"] = json!(blob);
                 new["mailboxIds"] = wanted["mailboxIds"].clone();
                 new["keywords"] = wanted["keywords"].clone();

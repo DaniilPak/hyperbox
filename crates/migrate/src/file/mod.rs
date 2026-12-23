@@ -28,7 +28,7 @@ mod tests;
 pub use archive::{Archive, OpenError, is_locked, unpack};
 pub use key::message_key;
 pub use rows::{About, AccountRow, EventRow, FolderRow, Holder, MessageRow, Part, SignIn};
-pub use writer::Writer;
+pub use writer::{Writer, private_file};
 
 /// The extension of a Hyperbox file, without the dot.
 pub const EXTENSION: &str = "hyperbox";

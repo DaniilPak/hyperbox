@@ -459,6 +459,10 @@ AppFrame {
         list.search.input.forceActiveFocus()
     }
 
+    // An import changed what the shell keeps its own copy of (Main.qml).
+    function showImagesFrom(senders) { messageStack.imagesFrom = senders }
+    function showViews(json) { listOptions.showViews(json) }
+
     // "Open in new window": a window for each thread, raised when the same thread opens again. The
     // windows go with the shell.
     property var readerWindows: []

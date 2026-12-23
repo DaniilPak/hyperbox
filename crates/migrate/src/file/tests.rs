@@ -223,8 +223,6 @@ fn a_writer_makes_the_file_again_with_more_rows() {
     let path = dir.path().join("Hyperbox.hyperbox");
     let w = writer(&dir, None);
     w.finish(&path, &|| true).unwrap();
-    assert!(w.also_in(1, "id:a@example.com", &[]).unwrap());
-    assert!(!w.also_in(1, "id:b@example.com", &[]).unwrap());
     w.message(&message("id:b@example.com", &[1]), RAW).unwrap();
     w.finish(&path, &|| true).unwrap();
     assert_eq!(open(&path, None).unwrap().mail_size(1).unwrap().0, 2);

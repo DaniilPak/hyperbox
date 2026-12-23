@@ -549,14 +549,19 @@ impl Bookings {
         let client = self.client().await;
         let key = client.recover_confirm(email.trim(), code.trim()).await?;
         self.keep_key(&key).await?;
+        self.take_key(&key).await;
+        Ok(())
+    }
+
+    /// Goes on with `key`, which the keyring has: the booking page of its host is here now.
+    pub(crate) async fn take_key(&self, key: &str) {
         {
             let mut state = self.state.lock().await;
-            state.client = client.with_key(&key);
+            state.client = state.client.with_key(key);
             state.reach = Reach::Ok;
             state.epoch += 1;
         }
         self.reload().await;
-        Ok(())
     }
 
     /// Stops a Google consent that waits in the browser.

@@ -381,6 +381,41 @@ pub(crate) fn parsed(object: &CalendarObject) -> Option<ical::Object> {
     parsed.objects.into_iter().find(|o| o.uid == object.uid)
 }
 
+/// The object as iCalendar text, for a file: with every line the provider's copy has. `None` for
+/// one that only its server instances tell of, which has no rules to write.
+pub fn to_ics(object: &CalendarObject) -> Result<Option<String>> {
+    let instances = (object.master.iter().chain(&object.overrides))
+        .any(|i| matches!(i.kind, ItemKind::ServerInstance));
+    if instances || (object.master.is_none() && object.overrides.is_empty()) {
+        return Ok(None);
+    }
+    Ok(to_ical(object)?.to_ics())
+}
+
+/// A new object from the iCalendar text of a file, for the calendar of `account`, under the
+/// identity `uid`. It has no video room: a room belongs to the event it was made for. `None`
+/// when the text holds no whole event.
+pub fn from_ics(text: &str, uid: &str, account: &str) -> Option<CalendarObject> {
+    let mut parsed = ical::parse(text.as_bytes(), "UTC").ok()?;
+    let mut ics = (parsed.objects.len() == 1).then(|| parsed.objects.remove(0))?;
+    ics.uid = uid.to_owned();
+    for e in ics.master.iter_mut().chain(&mut ics.overrides) {
+        e.uid = uid.to_owned();
+    }
+    let master = row(ics.master.as_ref()?, None, None, None, account);
+    let overrides = (ics.overrides.iter())
+        .map(|e| row(e, None, Some(&master), None, account))
+        .collect();
+    Some(CalendarObject {
+        uid: uid.to_owned(),
+        revision: None,
+        handle: String::new(),
+        raw: Some(ics.to_ics()?),
+        master: Some(master),
+        overrides,
+    })
+}
+
 /// The object as `hyperbox-ical` edits it: the stored text when there is one, so that every
 /// line the rows do not hold is kept, with the rows' values over it.
 fn to_ical(object: &CalendarObject) -> Result<ical::Object> {
@@ -730,6 +765,29 @@ mod tests {
     use hyperbox_core::contract::calendar::EventEdit;
 
     const ME: &str = "lina@example.com";
+
+    #[test]
+    fn an_object_goes_to_a_file_and_comes_back_with_its_series_and_lines() {
+        let text = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//T//EN\r\nBEGIN:VEVENT\r\nUID:old@example.com\r\nDTSTAMP:20261201T000000Z\r\nDTSTART:20261201T090000Z\r\nDTEND:20261201T100000Z\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\nSUMMARY:Standup\r\nX-KEEP:yes\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:old@example.com\r\nDTSTAMP:20261201T000000Z\r\nRECURRENCE-ID:20261208T090000Z\r\nDTSTART:20261208T110000Z\r\nDTEND:20261208T120000Z\r\nSUMMARY:Standup, later\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let made = from_ics(text, "new", "me@example.com").unwrap();
+        assert_eq!((made.uid.as_str(), made.overrides.len()), ("new", 1));
+        let master = made.master.as_ref().unwrap();
+        assert!(matches!(master.kind, ItemKind::Master { .. }));
+        assert_eq!(made.overrides[0].event.title, "Standup, later");
+        let out = to_ics(&made).unwrap().unwrap();
+        for line in [
+            "UID:new",
+            "X-KEEP:yes",
+            "RRULE:FREQ=WEEKLY;COUNT=4",
+            "RECURRENCE-ID",
+        ] {
+            assert!(out.contains(line), "{line} in {out}");
+        }
+        assert!(!out.contains("old@example.com"));
+        for bad in ["", "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", "\u{0}"] {
+            assert!(from_ics(bad, "new", "me@example.com").is_none());
+        }
+    }
 
     #[test]
     fn a_new_all_day_event_is_written_with_dates_only() {

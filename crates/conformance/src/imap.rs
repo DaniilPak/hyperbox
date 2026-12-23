@@ -715,7 +715,12 @@ fn handle(server: &mut Server, conn: &mut Conn, tag: &str, args: &[Tok]) -> (Str
                 let raw = String::from_utf8(raw.clone())
                     .unwrap()
                     .replace("\r\n", "\n");
-                let uid = server.append(&path, &raw, "11-Nov-2026 09:00:00 +0000", &flags);
+                // The date-time is optional (RFC 3501 6.3.11).
+                let date = match rest {
+                    [_, _, Tok::Str(date), _] => String::from_utf8_lossy(date).into_owned(),
+                    _ => "11-Nov-2026 09:00:00 +0000".to_owned(),
+                };
+                let uid = server.append(&path, &raw, &date, &flags);
                 if server.capabilities.iter().any(|cap| cap == "UIDPLUS") {
                     let epoch = server.mailbox(&path).uidvalidity;
                     out += &ok(&format!("[APPENDUID {epoch} {uid}] appended"));

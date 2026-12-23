@@ -30,11 +30,12 @@ CREATE TABLE themes (
     name TEXT PRIMARY KEY NOT NULL,
     value TEXT NOT NULL
 );
--- id: the account's key in this file, in the person's order. identities, mail, submit,
+-- id: the account's key in this file. place: the person's order. identities, mail, submit,
 -- calendar, semantics, signatures, icon: JSON. choices: a JSON object: 'sync_days' (days of
 -- mail to keep, or 'all'), 'unified' (false: not in the unified mailboxes), 'archive_folder'.
 CREATE TABLE accounts (
     id INTEGER PRIMARY KEY,
+    place INTEGER NOT NULL,
     address TEXT NOT NULL,
     name TEXT NOT NULL,
     tone INTEGER NOT NULL,

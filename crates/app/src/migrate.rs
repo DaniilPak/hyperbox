@@ -75,6 +75,7 @@ pub mod qobject {
 }
 
 mod accounts;
+pub(crate) mod file;
 #[cfg(test)]
 mod tests;
 

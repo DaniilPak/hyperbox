@@ -179,7 +179,7 @@ impl Archive {
         let mut statement = self.conn().prepare(
             "SELECT id, address, name, tone, profile, sender_name, identities, mail, submit,
                  calendar, semantics, signatures, icon, choices
-             FROM accounts ORDER BY id",
+             FROM accounts ORDER BY place, id",
         )?;
         let mut rows = statement.query([])?;
         let mut accounts = Vec::new();

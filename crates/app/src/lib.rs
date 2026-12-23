@@ -28,6 +28,7 @@ pub mod graphics;
 pub mod html;
 pub mod install;
 pub mod instance;
+pub mod hyperbox_file;
 mod invitation_card;
 pub mod keyring;
 pub mod mail_service;

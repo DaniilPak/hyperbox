@@ -585,6 +585,14 @@ impl SqliteStore {
         Ok(())
     }
 
+    /// The uid of every object of the local calendar `calendar`, in order.
+    pub fn calendar_uids(&self, calendar: i64) -> Result<Vec<String>> {
+        self.conn
+            .prepare_cached("SELECT uid FROM calendar_objects WHERE calendar = ?1 ORDER BY uid")
+            .and_then(|mut s| s.query_map([calendar], |r| r.get(0))?.collect())
+            .db()
+    }
+
     /// Look up the stored occurrence behind an event card before allowing an edit.
     pub fn calendar_event(&self, id: i64) -> Result<CalendarEvent> {
         let found = if id < 0 {

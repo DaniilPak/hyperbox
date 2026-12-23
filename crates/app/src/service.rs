@@ -47,6 +47,7 @@ pub(crate) mod booking;
 pub mod bridge;
 pub(crate) mod caldav;
 pub(crate) mod calendar;
+mod file;
 mod gmail;
 mod graph_move;
 mod microsoft;
@@ -55,6 +56,7 @@ mod private;
 mod senders;
 mod sign_in;
 pub mod staged;
+pub(crate) use file::Joined;
 pub use gmail::{BROWSER_TEXT, WAITING_TEXT};
 #[cfg(test)]
 pub(crate) use gmail::{gmail_api_account, google_account};
@@ -205,6 +207,8 @@ fn start_once() -> std::result::Result<&'static Service, OpenFailure> {
     service.save_first_certificates();
     if moves_run() {
         service.start_moves();
+        crate::migrate::file::Working::clean();
+        crate::migrate::file::restore::restore().start(service);
     }
     let waiting = std::mem::take(&mut *WHEN_STARTED.lock().unwrap_or_else(PoisonError::into_inner));
     for work in waiting {
@@ -1053,7 +1057,7 @@ fn file_options(dir: PathBuf) -> hyperbox_sync::FileOptions {
 }
 
 /// The Account colors, `acct-1` … `acct-12` (AccountMark README).
-const MARKS: u8 = 12;
+pub(crate) const MARKS: u8 = 12;
 
 /// The order new Accounts take colors in, the colors that stay apart in every color vision first
 /// (AccountMark README): Blue, Orange, Magenta, Green, Brown, Violet, Pink, Yellow, Teal, Red,
@@ -1232,13 +1236,13 @@ fn new_account(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use hyperbox_auth::MemorySecrets;
     use hyperbox_core::contract::BoxFuture;
     use hyperbox_imap::{Security, Server};
 
-    pub(super) fn imap_account() -> Account {
+    pub(crate) fn imap_account() -> Account {
         let settings = ImapSettings {
             imap: Server {
                 host: "127.0.0.1".into(),
@@ -1538,7 +1542,7 @@ mod tests {
     }
 
     /// A real-mode service on a store in `dir` with these secrets.
-    pub(super) fn real_service(dir: &Path, secrets: Arc<dyn Secrets>) -> Service {
+    pub(crate) fn real_service(dir: &Path, secrets: Arc<dyn Secrets>) -> Service {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let parts = runtime.block_on(Service::open_real(dir, secrets)).unwrap();
         Service {

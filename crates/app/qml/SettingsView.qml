@@ -36,6 +36,8 @@ AppFrame {
         enabled: root.system !== null
         function onActiveChanged() { if (root.Window.window.active) root.system.refresh() }
     }
+    // MovedSettings (Main.qml): Settings › Import and export; null in tests that drive Settings alone.
+    property QtObject moved: null
     // The theme engine's state (Main.qml); null in tests that drive Settings alone.
     property ThemeState themeState: null
 
@@ -140,6 +142,7 @@ AppFrame {
         ai: root.ai
         updates: root.updates
         themeState: root.themeState
+        moved: root.moved
         onThemeEditRequested: (entry, copy) => root.themeEditRequested(entry, copy)
         onSignatureWindowRequested: (account, tone, address, name) => root.signatureWindowRequested(account, tone, address, name)
         onThemeImportRequested: source => root.themeImportRequested(source)

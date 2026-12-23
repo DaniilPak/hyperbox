@@ -188,6 +188,11 @@ struct Worker {
     personal: PersonalWords,
 }
 
+/// The person's own words, in the profile's folder.
+pub(crate) fn personal_words() -> PersonalWords {
+    PersonalWords::new(hyperbox_core::profile::home().join("spelling-words.txt"))
+}
+
 impl Worker {
     fn new(choice: String, qt: CxxQtThread<qobject::Spelling>) -> Self {
         Self {
@@ -196,7 +201,7 @@ impl Worker {
             installed: Vec::new(),
             checker: None,
             language: String::new(),
-            personal: PersonalWords::new(hyperbox_core::profile::home().join("spelling-words.txt")),
+            personal: personal_words(),
         }
     }
 

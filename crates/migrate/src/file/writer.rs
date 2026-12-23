@@ -80,13 +80,15 @@ impl Writer {
         Ok(())
     }
 
+    /// Adds an account after the ones before it: the person's order.
     pub fn account(&self, a: &AccountRow) -> Result<()> {
         let json = |v: &Option<Value>| v.as_ref().map(Value::to_string);
         let calendar = a.calendar.as_ref().map(serde_json::to_string).transpose()?;
         self.conn().execute(
-            "INSERT INTO accounts (id, address, name, tone, profile, sender_name, identities,
+            "INSERT INTO accounts (id, place, address, name, tone, profile, sender_name, identities,
                  mail, submit, calendar, semantics, signatures, icon, choices)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+             VALUES (?1, (SELECT COUNT(*) FROM accounts), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+                 ?11, ?12, ?13, ?14)",
             params![
                 a.key,
                 a.address,
@@ -117,16 +119,6 @@ impl Writer {
             params![f.key, f.account, f.name, role],
         )?;
         Ok(())
-    }
-
-    /// Puts the message in more folders. `false`: the file does not have it, so its bytes must
-    /// come first.
-    pub fn also_in(&self, account: i64, key: &str, folders: &[i64]) -> Result<bool> {
-        let Some(id) = self.message_id(account, key)? else {
-            return Ok(false);
-        };
-        self.link(id, folders)?;
-        Ok(true)
     }
 
     fn message_id(&self, account: i64, key: &str) -> Result<Option<i64>> {
@@ -260,7 +252,7 @@ fn remove(path: &Path) -> Result<()> {
 }
 
 /// A new file that only the person can read. It must not be there.
-pub(crate) fn private_file(path: &Path) -> Result<File> {
+pub fn private_file(path: &Path) -> Result<File> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
