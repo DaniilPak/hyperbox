@@ -6,7 +6,7 @@ import Hyperbox.Ui
 Item {
     id: mover
     property real startedAt: 0
-    property list<real> curve: Theme.spring.smooth.curve
+    property list<real> curve: Theme.easing.standard
     function go(from, to, duration) {
         move.stop()
         across.duration = down.duration = duration

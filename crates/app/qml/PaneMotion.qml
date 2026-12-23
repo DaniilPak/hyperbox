@@ -8,6 +8,7 @@ import Hyperbox.Ui
 //     PaneMotion { id: motion; list: listPane; reader: shownReader; able: true }
 //     motion.run(() => paneOpen = true)
 // A run in the middle of another one goes on from what is on the screen.
+// Its time and its ease are the sidebar's (WorkspaceDockMotion): both are panes that open and close.
 Rectangle {
     id: root
 
@@ -79,7 +80,7 @@ Rectangle {
     function settle() {
         if (phase !== "stills") return
         if (motion.running) {
-            const at = a => Motion.value(a.from, a.to, Theme.spring.smooth.curve, startedAt, a.duration)
+            const at = a => Motion.value(a.from, a.to, Theme.easing.standard, startedAt, a.duration)
             const edgeX = at(coverX), edgeY = at(coverY), listX = at(asideX)
             motion.stop()
             cover.x = edgeX
@@ -108,7 +109,7 @@ Rectangle {
     }
     function begin() {
         phase = "moving"
-        const time = Theme.fade(Theme.spring.smooth.duration)
+        const time = Theme.fade(Theme.duration.slow)
         const edge = edgeOf(reader)
         coverX.from = cover.x
         coverX.to = vertical ? 0 : edge
@@ -261,8 +262,8 @@ Rectangle {
         border { width: root.corner; color: root.color }
     }
 
-    component Move: XAnimator { easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.spring.smooth.curve }
-    component MoveY: YAnimator { easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.spring.smooth.curve }
+    component Move: XAnimator { easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easing.standard }
+    component MoveY: YAnimator { easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easing.standard }
     ParallelAnimation {
         id: motion
         onFinished: if (root.phase === "moving") root.end()
