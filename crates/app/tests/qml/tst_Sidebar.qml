@@ -241,7 +241,7 @@ Item {
               until: () => shell.sidebarAccounts.find(a => a.name === "Fastmail").new > 0 && test.control(shell, "Unified Inbox") !== null,
               then: () => {
                   const n = shell.sidebarAccounts.find(a => a.name === "Fastmail").new
-                  check(test.mark("Fastmail").text === "Fastmail · " + n + " new" && test.mark("Fastmail").fresh, "the mark shows the new mail")
+                  check(test.mark("Fastmail").text === "Fastmail · " + n + " new" && test.mark("Fastmail").pill.text === String(n), "the mark shows the new mail")
                   check(test.control(shell, "Unified Inbox").count === shell.newTotal && shell.newTotal >= n, "the Unified Inbox shows the total")
                   check(workspace.rail.mailCount === shell.newTotal, "the Mail button shows the total")
                   check(test.control(shell, "Drafts").count === 0, "Drafts shows no number")
@@ -273,7 +273,7 @@ Item {
             // The mailbox list is one Tab stop: Tab leaves it.
             { what: "Tab leaves the mailbox list", until: () => !(test.window.activeFocusItem instanceof SidebarItem),
               then: () => {
-                  check(test.control(shell, "Inbox").count === 0 && !test.mark("Fastmail").fresh, "no new mail: no number and no dot")
+                  check(test.control(shell, "Inbox").count === 0 && !test.mark("Fastmail").pill.visible, "no new mail: no number on the mark")
                   shell.countUnread = true
               } },
             // Settings › Appearance › Sidebar counts: the unread threads show while the Inbox is on screen.
@@ -282,7 +282,7 @@ Item {
                   test.unreadBefore = test.fastmail.unread
                   check(shell.Window.active && shell.scope === test.fastmail.id, "Fastmail's Inbox is on screen")
                   check(test.control(shell, "Inbox").count === test.unreadBefore, "the Inbox shows its unread threads")
-                  check(test.mark("Fastmail").fresh && test.mark("Fastmail").text === "Fastmail · " + test.unreadBefore + " unread", "the mark has its dot, got " + test.mark("Fastmail").text)
+                  check(test.mark("Fastmail").pill.text === String(test.unreadBefore) && test.mark("Fastmail").text === "Fastmail · " + test.unreadBefore + " unread", "the mark has its number, got " + test.mark("Fastmail").text)
                   check(workspace.rail.mailCount === shell.unreadTotal, "the Mail button shows every unread thread")
                   check(shell.newTotal === 0, "the new mail does not change")
                   const rows = Array.from({ length: test.list.listView.count }, (_, i) => test.list.listView.itemAtIndex(i))
@@ -296,7 +296,7 @@ Item {
                   check(workspace.rail.mailCount === shell.unreadTotal, "the Mail button follows")
                   shell.countUnread = false
               } },
-            { what: "New mail again", until: () => test.control(shell, "Inbox").count === 0 && !test.mark("Fastmail").fresh && workspace.rail.mailCount === 0 },
+            { what: "New mail again", until: () => test.control(shell, "Inbox").count === 0 && !test.mark("Fastmail").pill.visible && workspace.rail.mailCount === 0 },
         ]
     }
 }

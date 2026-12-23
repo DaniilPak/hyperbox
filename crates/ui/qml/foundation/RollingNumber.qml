@@ -9,17 +9,13 @@ Item {
     id: root
 
     property int value: 0
-    // The largest number that a small box has room for: "99+" over 99. 0: no limit (Format.count).
-    property int most: 0
-    readonly property string text: figure(value)
+    readonly property string text: Format.count(value)
     property QtObject style: Theme.text.label
     property color color: Theme.fg
 
     implicitWidth: current.implicitWidth
     implicitHeight: current.implicitHeight
     clip: roll.running
-
-    function figure(n) { return most > 0 && n > most ? most + "+" : Format.count(n) }
 
     property int shown: value
     property bool rising: true
@@ -53,7 +49,7 @@ Item {
     }
     Figure {
         id: current
-        text: root.figure(root.shown)
+        text: Format.count(root.shown)
     }
 
     ParallelAnimation {
