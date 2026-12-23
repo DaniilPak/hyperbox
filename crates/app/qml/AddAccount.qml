@@ -414,7 +414,7 @@ Rectangle {
     // "Import a Hyperbox file" on the first page (docs/adr/0030): FileImport over this page.
     property bool importingFile: false
     // Every setting now, as JSON (MovedSettings.all).
-    property var movedSettings: () => "{}"
+    property var everySetting: () => "{}"
     // A seam for tests: the dialog that picks the file.
     property var openFileDialog: d => d.open()
     function fileIn(name) {
@@ -2068,7 +2068,7 @@ Rectangle {
         active: root.importingFile
         sourceComponent: FileImport {
             firstRun: true
-            settings: root.movedSettings
+            settings: root.everySetting
             openDialog: root.openFileDialog
             onClosed: {
                 root.importingFile = false

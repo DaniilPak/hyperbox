@@ -46,6 +46,8 @@ Rectangle {
     property var take: ({})
     // The person goes on while events still come in.
     property bool goesOn: false
+    // The person gave a password: its page stays while the file opens.
+    property bool unlocking: false
     // "Back" from a full disk: the choice again.
     property bool chooses: false
 
@@ -62,8 +64,7 @@ Rectangle {
         case "done": return eventsComeIn ? "running" : "summary"
         case "stopped":
         case "failed": return "ended"
-        // The page before stays while a password is tried.
-        case "opening": return shownView === "locked" ? "locked" : "opening"
+        case "opening": return unlocking ? "locked" : "opening"
         }
         return answered
     }
@@ -86,6 +87,7 @@ Rectangle {
     function open(url) {
         path = url
         password = ""
+        unlocking = false
         plan = null
         passwordField.text = ""
         file.openFile(path, "")
@@ -93,11 +95,13 @@ Rectangle {
     function unlock() {
         if (passwordField.text === "" || answered === "opening") return
         password = passwordField.text
+        unlocking = true
         file.openFile(path, password)
     }
     function again() {
         if (path === "") return openDialog(dialog)
         plan = null
+        unlocking = false
         file.openFile(path, password)
     }
     function close() {
@@ -204,6 +208,8 @@ Rectangle {
               meta: count(plan.mail, qsTr("1 message"), qsTr("%1 messages")) }
         ].filter(p => has[p.part])
     }
+    // Their names alone, for the rows: a new choice keeps each row and its focus.
+    readonly property string partNames: plan ? ["accounts", "signIns", "settings", "events", "mail"].filter(p => plan.parts[p]).join(" ") : ""
     readonly property string note: {
         if (!plan) return ""
         if (firstRun) return plan.parts.events || plan.parts.mail
@@ -287,7 +293,7 @@ Rectangle {
     readonly property alias stepList: stepList
     readonly property alias title: words.title
     function row(part) {
-        for (let i = 0; i < rows.count; i++) if (rows.itemAt(i).modelData.part === part) return rows.itemAt(i)
+        for (let i = 0; i < rows.count; i++) if (rows.itemAt(i).modelData === part) return rows.itemAt(i)
         return null
     }
 
@@ -378,17 +384,18 @@ Rectangle {
                     }
                     Repeater {
                         id: rows
-                        model: root.parts
+                        model: root.partNames ? root.partNames.split(" ") : []
                         delegate: ImportRow {
-                            required property var modelData
+                            required property string modelData
                             required property int index
+                            readonly property var part: root.parts.find(p => p.part === modelData) ?? null
                             divider: index > 0
-                            name: modelData.name
-                            detail: modelData.detail
-                            meta: modelData.meta
-                            off: modelData.off
-                            on: root.take[modelData.part] === true
-                            onToggled: root.toggle(modelData.part)
+                            name: part?.name ?? ""
+                            detail: part?.detail ?? ""
+                            meta: part?.meta ?? ""
+                            off: part?.off ?? false
+                            on: root.take[modelData] === true
+                            onToggled: root.toggle(modelData)
                         }
                     }
                 }

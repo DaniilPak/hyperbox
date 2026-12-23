@@ -1211,7 +1211,7 @@ Window {
             onItemChanged: window.holdSetup()
             sourceComponent: AddAccount {
                 firstRun: window.setupNeeded
-                movedSettings: () => movedSettings.all()
+                everySetting: () => movedSettings.all()
                 // Google answered while the browser had the focus.
                 raiseWindow: () => window.bringToFront()
                 onKeepOpenChanged: window.holdSetup()

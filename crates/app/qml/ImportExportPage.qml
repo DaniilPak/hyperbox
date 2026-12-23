@@ -76,7 +76,7 @@ SettingsPage {
         password.text = ""
         repeat.text = ""
         const path = exporting.file
-        notice(qsTr("Exported to %1").arg(Format.fileName(path)), qsTr("Show in folder"), () => file.showInFolder(path))
+        notice(qsTr("Exported to %1").arg(path.split(/[\\/]/).pop()), qsTr("Show in folder"), () => file.showInFolder(path))
     }
 
     FileDialog {
@@ -137,7 +137,7 @@ SettingsPage {
                 return { tone: "warning", text: e.eventsLeftOut === 1 ? qsTr("The file is ready, but 1 event stays out: only its server can repeat it.")
                     : qsTr("The file is ready, but %1 events stay out: only their server can repeat them.").arg(Format.exactCount(e.eventsLeftOut)) }
             const at = new Date(e.at)
-            const today = Format.startOfDay(at).getTime() === Format.startOfDay(new Date()).getTime()
+            const today = Format.startOfDay(at) === Format.startOfDay(new Date())
             const day = today ? qsTr("today") : qsTr("on %1").arg(Format.monthDay(at, false))
             const time = at.toLocaleTimeString(Format.locale, Locale.ShortFormat)
             return { tone: "ok", text: qsTr("Exported %1 at %2 to %3").arg(day).arg(time).arg(e.folder) }
@@ -186,6 +186,7 @@ SettingsPage {
     readonly property alias exportButton: exportButton
     readonly property alias statusLabel: statusLabel
     readonly property alias fileButton: fileButton
+    readonly property alias pauseButton: pauseButton
     readonly property alias appsButton: appsButton
     function part(name) {
         return { accounts: accountsPart, settings: settingsPart, events: eventsPart, mail: mailPart, signIns: signInsPart }[name] ?? mailRows.itemAt(name)
@@ -473,19 +474,28 @@ SettingsPage {
         title: qsTr("Import")
         SettingCard {
             SettingRow {
+                visible: !root.restores
                 title: qsTr("Hyperbox file")
-                description: root.restores ? "" : qsTr("A file that Hyperbox exported on this or another computer")
+                description: qsTr("A file that Hyperbox exported on this or another computer")
+                Button {
+                    id: fileButton
+                    text: root.importing ? qsTr("Show the import") : qsTr("Choose file…")
+                    onClicked: root.fileRequested()
+                }
+            }
+            // Events and mail of the last import go back in the background.
+            SettingRow {
+                visible: root.restores
+                title: qsTr("Hyperbox file")
                 details: Work {
-                    visible: root.restores
                     label: root.restoreWork
                     count: root.restoring.phase === "wait" ? "" : root.progress(root.restoring)
                     value: root.restoring.total > 0 ? root.restoring.done / root.restoring.total : root.restoring.paused || root.restoring.phase === "wait" ? 0 : -1
                 }
                 Button {
-                    id: fileButton
-                    text: root.restores ? (root.restoring.paused ? qsTr("Resume") : qsTr("Pause"))
-                        : root.importing ? qsTr("Show the import") : qsTr("Choose file…")
-                    onClicked: root.restores ? root.file.pauseRestore(!root.restoring.paused) : root.fileRequested()
+                    id: pauseButton
+                    text: root.restoring.paused ? qsTr("Resume") : qsTr("Pause")
+                    onClicked: root.file.pauseRestore(!root.restoring.paused)
                 }
             }
             SettingRow {

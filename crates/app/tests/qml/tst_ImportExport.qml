@@ -61,6 +61,8 @@ Item {
         id: driver
         steps: [
             { what: "the page: accounts and settings are on", then: () => {
+                check(test.dialogs === 1 && !into.shown, "the import asks for a file, and shows nothing before it has one")
+                test.dialogs = 0
                 check(page.part("accounts").on && page.part("settings").on && !page.part("events").on && !page.part("mail").on
                     && !page.part("signIns").on && !page.lockSwitch.checked, "the first choice")
                 check(page.exportButton.enabled && page.part(0) === null, "Export is ready, and no account rows")
@@ -94,7 +96,7 @@ Item {
                 click(page.exportButton)
                 const [name, choice, settings] = fake.last
                 check(name === "exportFile" && test.dialogs === 1, "it asks where, then exports")
-                check(/\/Hyperbox%20\d{4}-\d\d-\d\d\.hyperbox$/.test(choice.file), "the file's name, got " + choice.file)
+                check(/\/Hyperbox \d{4}-\d\d-\d\d\.hyperbox$/.test(choice.file), "the file's name, got " + choice.file)
                 delete choice.file
                 same(choice, { accounts: true, settings: false, events: true, signIns: true, mail: [2], password: "correct horse" }, "the choice")
                 same(settings, { "appearance/mode": "dark" }, "the settings")
@@ -132,7 +134,7 @@ Item {
                 fake.restores({ running: true, paused: false, phase: "mail", name: "Work", done: 3, total: 9, seconds: 0, mail: 3, events: 0, refused: 0 })
             } },
             { what: "mail goes back in the background", until: () => page.restores, then: () => {
-                click(page.fileButton)
+                click(page.pauseButton)
                 same(fake.last, ["pauseRestore", true], "Pause")
                 fake.restores({})
                 // The file: a password first.
@@ -176,7 +178,7 @@ Item {
                 check(into.view === "running", "the events come in first")
                 fake.restores({ running: true, paused: false, phase: "events", name: "Work", done: 310, total: 1204, mail: 0, events: 12, refused: 0 })
             } },
-            { what: "the events come in", until: () => step("Events").meta === "310 of 1,204", then: () => {
+            { what: "the events come in", until: () => test.step("Events").meta === "310 of 1,204", then: () => {
                 fake.restores({ running: true, paused: false, phase: "mail", name: "Work", done: 3120, total: 4060, mail: 3120, events: 12, refused: 0 })
             } },
             { what: "the summary", until: () => into.shownView === "summary", then: () => {

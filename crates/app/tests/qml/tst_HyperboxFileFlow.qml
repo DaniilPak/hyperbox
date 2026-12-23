@@ -1,3 +1,5 @@
+// env: HYPERBOX_IMPORT_HOME=crates/app/tests/fixtures/import-home
+// env: HYPERBOX_IMPORT_PLATFORM=linux
 import QtCore
 import QtQuick
 import QtTest
@@ -8,7 +10,8 @@ import "../../../ui/tests/support"
 // Run by crates/app/tests/qml.rs. A whole Hyperbox file on the real window and the real bridge, in
 // the demo: Settings › Import and export writes the settings to a file with a password; the person
 // changes them; the file opens with its password and its settings come back at once, live. The
-// accounts here stay as they are.
+// accounts here stay as they are. Before that, "Add accounts…" opens the accounts of the other mail
+// apps (the fixture home) directly, and Back comes back to the section.
 Item {
     id: test
     readonly property bool busy: driver.busy
@@ -27,12 +30,19 @@ Item {
         timeout: 15000
         steps: [
             { what: "the app is up", until: () => !!app.main && !!app.shell(), then: () => app.main.openSettingsSection(qsTr("Import and export")) },
-            { what: "the page", until: () => !!page().visible && app.settled(page().exportButton), then: () => {
+            { what: "the other mail apps are found", until: () => page().appsButton.enabled && app.settled(page().appsButton), then: () => {
+                check(page().appsText === "Thunderbird and Geary: 3 accounts you can add", "got " + page().appsText)
+                app.click(page().appsButton)
+            } },
+            { what: "their accounts, at once", until: () => app.find(i => i.chooseImports !== undefined)?.shownView === "importChoose", then: () => {
+                app.find(i => i.chooseImports !== undefined).back()
+            } },
+            { what: "the page", until: () => !pages().adding && !!page().visible && app.settled(page().exportButton), then: () => {
                 test.accounts = MailService.accountsJson
                 pages().appearance.density = "comfortable"
                 pages().privacy.gravatar = true
                 page().openDialog = () => page().exportTo(test.target)
-                pages().openFileDialog = () => into().open(test.target)
+                pages().openFileDialog = () => Qt.callLater(() => into().open(test.target))
                 app.click(page().lockSwitch)
             } },
             { what: "a password", until: () => page().passwordField.visible, then: () => {
