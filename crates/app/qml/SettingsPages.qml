@@ -21,7 +21,7 @@ Item {
     // A narrow window: the section list is the first page, and a section opens over it.
     property bool narrow: false
     // { mode: system | dark | light, theme, themeLight, density: compact | comfortable,
-    //   motion: system | full | reduced, hideTitleBar, smoothScrolling } (QtCore Settings in Main.qml).
+    //   motion: system | full | reduced, hideTitleBar, smoothScrolling, sidebarCounts: new | unread } (QtCore Settings in Main.qml).
     required property QtObject appearance
     // The theme engine's state (Main.qml); the Theme group shows when there is one.
     property ThemeState themeState: null
@@ -808,6 +808,22 @@ Item {
                         ]
                         value: root.appearance.layout
                         onActivated: v => root.appearance.layout = v
+                    }
+                }
+                SettingRow {
+                    id: sidebarCountsRow
+                    readonly property bool unread: root.appearance.sidebarCounts === "unread"
+                    title: qsTr("Sidebar counts")
+                    description: unread ? qsTr("Counts every unread thread in each inbox and folder.")
+                        : qsTr("Counts new mail from people since you last looked at your inbox.")
+                    Select {
+                        objectName: "sidebarCounts"
+                        Layout.preferredWidth: Theme.px(240)
+                        label: qsTr("Sidebar counts")
+                        hideLabel: true
+                        options: [{ value: "new", label: qsTr("New mail") }, { value: "unread", label: qsTr("All unread mail") }]
+                        value: sidebarCountsRow.unread ? "unread" : "new"
+                        onActivated: v => root.appearance.sidebarCounts = v
                     }
                 }
                 // macOS and Windows: the window buttons in the app, or the system's title bar.

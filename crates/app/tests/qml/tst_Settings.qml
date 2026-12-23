@@ -51,6 +51,7 @@ Item {
     Main { id: main }
     // The file the composer reads Undo send from at each send.
     Settings { id: composeFile; location: AppInfo.settingsFile; category: "compose" }
+    Settings { id: lookFile; location: AppInfo.settingsFile; category: "appearance" }
     // Found once when its page shows, never a binding: a binding that walks the item tree runs the
     // walk again on every change of any `visible` or `children` it read, so each page change took
     // seconds (the test took 151 s and the runner killed it at 90 s).
@@ -137,6 +138,20 @@ Item {
               } },
             { what: "Light again", until: () => Theme.current === "system-light",
               then: () => {
+                  const counts = test.named("sidebarCounts")
+                  check(counts.value === "new" && !test.shell.countUnread, "New mail is the default count")
+                  test.click(counts.trigger)
+              } },
+            { what: "the Sidebar counts list opens", until: () => test.named("sidebarCounts").list?.opened,
+              then: () => test.click(test.find(test.named("sidebarCounts").list.contentItem, "All unread mail")) },
+            { what: "All unread mail reaches the sidebar and the file at once",
+              until: () => test.shell.countUnread && lookFile.value("sidebarCounts", "") === "unread" && !test.named("sidebarCounts").list.visible,
+              then: () => {
+                  check(test.shell.sidebarTotal === test.shell.unreadTotal, "the sidebar counts unread threads")
+                  // A value from another version.
+                  test.settings.appearance.sidebarCounts = "other"
+                  check(test.named("sidebarCounts").value === "new" && !test.shell.countUnread, "an unknown value is New mail")
+                  test.settings.appearance.sidebarCounts = "new"
                   check(test.pages.densityControl.value === "compact", "Compact is the default density")
                   test.click(test.find(test.pages.densityControl, "Comfortable"))
               } },
