@@ -108,7 +108,7 @@ impl Service {
         let Some((account, _changing)) = self.switch_account_to_graph(id).await? else {
             return Ok(());
         };
-        let session = self.backends.build(&account)?;
+        let session = self.session(&account)?;
         self.engine.start(id, session, DEFAULT_POLL)
     }
 

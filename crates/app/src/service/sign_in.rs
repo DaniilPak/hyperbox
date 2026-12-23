@@ -462,7 +462,7 @@ impl Service {
                 self.engine.retry_service(id, service);
             }
         } else {
-            let session = self.backends.build(&account)?;
+            let session = self.session(&account)?;
             self.backends.signed_in(id, tokens);
             self.engine.start(id, session, DEFAULT_POLL)?;
         }
@@ -539,7 +539,7 @@ impl Service {
             .grant_ends_at(account.id, grant.refresh_expires());
         self.engine.update_account(account.clone()).await?;
         let tokens = Tokens::from_grant(oauth, grant).saving_to(Arc::clone(secrets), account.id);
-        let session = self.backends.build(account)?;
+        let session = self.session(account)?;
         self.backends.signed_in(account.id, Arc::new(tokens));
         Ok(self.engine.start(account.id, session, DEFAULT_POLL)?)
     }

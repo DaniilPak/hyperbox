@@ -1813,6 +1813,7 @@ dependencies = [
  "env_filter",
  "getrandom 0.3.4",
  "hyperbox-ai",
+ "hyperbox-aliases",
  "hyperbox-analytics",
  "hyperbox-auth",
  "hyperbox-avatars",

@@ -69,7 +69,7 @@ pub(crate) fn import(account: &mut Account, list: &[Imported]) -> usize {
 
 impl Service {
     /// Changes one Account with `change` and saves it, one change at a time.
-    async fn change_account(
+    pub(super) async fn change_account(
         &self,
         id: AccountId,
         change: impl FnOnce(&mut Account) -> std::result::Result<(), String>,

@@ -85,20 +85,51 @@ pub fn addresses(account: &Account) -> Vec<Address> {
 }
 
 /// The Account's from-address `chosen`, with its name; the Account's own address when `chosen`
-/// is none or is not one of its addresses.
+/// is none or is not one of its addresses. An alias answers to the names it had too.
 pub fn from(account: &Account, chosen: Option<&str>) -> Address {
     let all = addresses(account);
     chosen
+        .map(|c| now(account, c))
         .and_then(|c| all.iter().find(|a| same(&a.email, c)))
         .unwrap_or(&all[0])
         .clone()
 }
 
+/// The address as the Account has it now: an alias can have another name since then.
+fn now<'a>(account: &'a Account, address: &'a str) -> &'a str {
+    let renamed = account.identities.iter().find(|i| {
+        let former = i.hosted.iter().flat_map(|h| &h.former);
+        former.into_iter().any(|f| same(f, address))
+    });
+    renamed.map_or(address, |i| &i.address.email)
+}
+
+/// The From of a Message that leaves now. An address that the Account does not have (any more)
+/// stays as it is, and the engine refuses it: another one would show the person's address.
+pub fn sending_from(account: &Account, chosen: Option<&str>) -> Address {
+    let from = from(account, chosen);
+    match chosen.map(str::trim).filter(|c| !c.is_empty()) {
+        Some(chosen) if !same(&from.email, now(account, chosen)) => Address {
+            name: None,
+            email: chosen.to_owned(),
+        },
+        _ => from,
+    }
+}
+
 /// The address a reply or a forward of `original` is from: the one of the Account's addresses
 /// the original was sent to (To, then Cc, then Bcc), or the one it was sent from (a message of
-/// the person's own), else the Account's own address.
+/// the person's own), else the Account's own address. No mail can leave from an alias that is off.
 pub fn reply_from(account: &Account, original: &MessageMeta) -> String {
-    let all = addresses(account);
+    let mut all = addresses(account);
+    let off = |i: &Identity| i.hosted.as_ref().is_some_and(|h| !h.enabled);
+    all.retain(|a| {
+        let identity = account
+            .identities
+            .iter()
+            .find(|i| i.address.email == a.email);
+        !identity.is_some_and(off)
+    });
     let received = original.to.iter().chain(&original.cc).chain(&original.bcc);
     std::iter::once(&original.from)
         .filter(|a| all.iter().any(|own| same(&own.email, &a.email)))
@@ -296,6 +327,8 @@ pub fn save_identity(account: &mut Account, email: &str, name: &str) -> Result<(
         .iter_mut()
         .find(|i| same(&i.address.email, email))
     {
+        // The alias service names its aliases itself.
+        Some(identity) if identity.hosted.is_some() => {}
         Some(identity) => identity.address.name = name,
         None => account.identities.push(Identity {
             address: Address {
@@ -308,11 +341,11 @@ pub fn save_identity(account: &mut Account, email: &str, name: &str) -> Result<(
     Ok(())
 }
 
-/// Removes the alias `email` and its signature.
+/// Removes the alias `email` of the provider and its signature.
 pub fn remove_identity(account: &mut Account, email: &str) {
     account
         .identities
-        .retain(|i| !same(&i.address.email, email));
+        .retain(|i| i.hosted.is_some() || !same(&i.address.email, email));
     if let Some(list) = settings_object(account)
         .get_mut(SIGNATURES)
         .and_then(Value::as_object_mut)
@@ -322,7 +355,7 @@ pub fn remove_identity(account: &mut Account, email: &str) {
 }
 
 /// The addresses as the composer's From and the account page show them: `[{ address, name,
-/// own, signature: { stored, design, text, forNew, forReplies, aboveQuote } | null }]`, the
+/// own, hosted: { id, note, enabled, used, lastUsed, pending } | null, signature: { stored, design, text, forNew, forReplies, aboveQuote } | null }]`, the
 /// Account's own address first. `stored` is the stored form as it is kept (the composer carries
 /// it in a draft; `SignatureView` draws it); `design` is `custom` for the first form.
 pub fn view(account: &Account) -> Value {
@@ -348,10 +381,24 @@ pub fn view(account: &Account) -> Value {
                 "address": a.email,
                 "name": a.name.unwrap_or_default(),
                 "own": n == 0,
+                "hosted": n.checked_sub(1).and_then(|n| hosted(&account.identities[n])),
                 "signature": signature,
             })
         })
         .collect()
+}
+
+/// An alias of Hyperbox's alias service, for the screens. `pending`: Hyperbox still makes it.
+fn hosted(identity: &Identity) -> Option<Value> {
+    let hosted = identity.hosted.as_ref()?;
+    Some(serde_json::json!({
+        "id": hosted.service_id.unwrap_or_default(),
+        "note": hosted.note,
+        "enabled": hosted.enabled,
+        "used": hosted.used,
+        "lastUsed": hosted.last_used.unwrap_or_default(),
+        "pending": hosted.service_id.is_none(),
+    }))
 }
 
 #[cfg(test)]

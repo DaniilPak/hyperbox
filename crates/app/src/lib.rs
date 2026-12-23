@@ -10,6 +10,7 @@ mod agent_settings;
 pub mod agents;
 mod ai_backends;
 mod ai_run;
+mod aliases;
 pub mod analytics;
 pub mod app_info;
 pub mod attachment_files;

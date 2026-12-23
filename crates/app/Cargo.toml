@@ -25,6 +25,7 @@ log = "0.4"
 env_filter = { version = "2", default-features = false, features = ["std"] }
 hyperbox-auth = { path = "../auth" }
 hyperbox-backends = { path = "../backends" }
+hyperbox-aliases = { path = "../aliases" }
 hyperbox-booking = { path = "../booking" }
 hyperbox-caldav = { path = "../caldav" }
 hyperbox-core.workspace = true

@@ -1039,7 +1039,7 @@ async fn send_composition(s: &Service, json: &str) -> Result<Queued> {
     let mut draft = request
         .draft(original.as_ref().map(|o| (&o.meta, &o.body)), offset)
         .map_err(Error::Invalid)?;
-    draft.from = Some(sender::from(&record, request.from.as_deref()));
+    draft.from = Some(sender::sending_from(&record, request.from.as_deref()));
     // A reply keeps its provider thread and marks the Message it answers; a reply
     // from another Account is a new Message to the same people.
     let reply = original
