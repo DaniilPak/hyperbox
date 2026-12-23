@@ -15,9 +15,11 @@ T.Pane {
 
     // The app on screen: Calendar, else Mail.
     property bool calendar: false
-    // The Unified Inbox's new mail, on the Mail button.
+    // The Unified Inbox's number, on the Mail button.
     property int mailCount: 0
-    // One mark per account, in sidebar order: [{ tone, name, new, health, healthText }].
+    // The number and the marks' dots count unread threads, not new mail (Sidebar.countUnread).
+    property bool countUnread: false
+    // One mark per account, in sidebar order: [{ tone, name, new, unread, health, healthText }].
     property var accounts: []
     // The account choice: -1 for all accounts, else an index in `accounts`.
     property int scopeIndex: -1
@@ -46,6 +48,10 @@ T.Pane {
     // One account (S8): no account choice; the panel is that account.
     readonly property bool single: accounts.length < 2
 
+    // "Work · 3 new", or "Work · 3 unread"; the name alone for 0.
+    function counted(name, n) {
+        return n > 0 ? (countUnread ? qsTr("%1 · %2 unread") : qsTr("%1 · %2 new")).arg(name).arg(Format.exactCount(n)) : name
+    }
     function reasonOf(button) { return button.visualFocus ? Qt.TabFocusReason : Qt.MouseFocusReason }
     // Gives `item` the focus for `reason`, also when it has the focus already: a key after a click
     // shows the focus ring.
@@ -231,7 +237,7 @@ T.Pane {
                     text: mark.letter !== "" ? mark.letter : mark.text.charAt(0).toUpperCase()
                 }
             }
-            // New mail: a dot in a ring of the chrome, popped in from scale 0 (duration-pop).
+            // New or unread mail: a dot in a ring of the chrome, popped in from scale 0 (duration-pop).
             Rectangle {
                 visible: mark.health === "" && scale > 0
                 anchors { top: parent.top; right: parent.right; topMargin: 5; rightMargin: 5 }
@@ -303,10 +309,10 @@ T.Pane {
                 objectName: "railMail"
                 // Always on: Mail cancels a Calendar that is still opening.
                 icon.name: "mail"
-                text: root.mailCount > 0 ? qsTr("Mail · %1 new").arg(root.mailCount) : qsTr("Mail")
+                text: root.counted(qsTr("Mail"), root.mailCount)
                 current: !root.calendar
                 onClicked: root.mailRequested(root.reasonOf(this))
-                // The Unified Inbox's new mail: a count that rolls (S8).
+                // The Unified Inbox's number: a count that rolls (S8). A longer one covers the icon.
                 Rectangle {
                     visible: root.mailCount > 0
                     anchors { top: parent.top; right: parent.right; topMargin: 3; rightMargin: 2 }
@@ -318,6 +324,7 @@ T.Pane {
                         id: count
                         anchors.centerIn: parent
                         value: root.mailCount
+                        most: 99
                         style: Theme.text.micro
                         color: Theme.navGround
                     }
@@ -403,13 +410,13 @@ T.Pane {
                             iconPath: modelData.iconPath ?? ""
                             avatar: modelData.avatar ?? ""
                             letter: modelData.letter ?? ""
-                            fresh: (modelData.new ?? 0) > 0
+                            readonly property int number: (root.countUnread ? modelData.unread : modelData.new) ?? 0
+                            fresh: number > 0
                             health: modelData.health ?? ""
                             current: root.scopeIndex === index
                             // "Work · 3 new", or "Work · Sign-in expired": a problem replaces the count.
                             text: modelData.health ? modelData.name + " · " + modelData.healthText
-                                : modelData.new > 0 ? qsTr("%1 · %2 new").arg(modelData.name).arg(modelData.new)
-                                : modelData.name
+                                : root.counted(modelData.name, number)
                             kbd: index < 9 ? Keymap.hint("workspace.account" + (index + 1)) : ""
                             onClicked: root.scopeRequested(index, root.reasonOf(this))
                         }

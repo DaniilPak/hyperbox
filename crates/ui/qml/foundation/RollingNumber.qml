@@ -9,14 +9,17 @@ Item {
     id: root
 
     property int value: 0
-    // "99+" over 99 (notifications.md C5).
-    readonly property string text: value > 99 ? "99+" : String(value)
+    // The largest number that a small box has room for: "99+" over 99. 0: no limit (Format.count).
+    property int most: 0
+    readonly property string text: figure(value)
     property QtObject style: Theme.text.label
     property color color: Theme.fg
 
     implicitWidth: current.implicitWidth
     implicitHeight: current.implicitHeight
     clip: roll.running
+
+    function figure(n) { return most > 0 && n > most ? most + "+" : Format.count(n) }
 
     property int shown: value
     property bool rising: true
@@ -25,7 +28,8 @@ Item {
         rising = value > shown
         previous.text = current.text
         shown = value
-        if (Theme.motionScale > 0 && visible) roll.restart()
+        // "14k+" stays "14k+" when one mail is read: nothing rolls.
+        if (Theme.motionScale > 0 && visible && current.text !== previous.text) roll.restart()
     }
 
     component Figure: Item {
@@ -49,7 +53,7 @@ Item {
     }
     Figure {
         id: current
-        text: root.shown > 99 ? "99+" : String(root.shown)
+        text: root.figure(root.shown)
     }
 
     ParallelAnimation {

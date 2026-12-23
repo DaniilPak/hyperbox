@@ -26,6 +26,8 @@ AppFrame {
     property alias previews: list.previews
     // Settings › Appearance › Account in the list: bar | dot | icon.
     property alias accountStyle: list.accountStyle
+    // Settings › Appearance › Sidebar counts: unread threads, not new mail.
+    property bool countUnread: false
     signal densityRequested(string value)
     signal previewsRequested(bool on)
     readonly property alias listOptions: listOptions
@@ -477,6 +479,23 @@ AppFrame {
     // Ctrl A checks every thread only while the list has the focus: in the reader it selects the
     // mail's text, and in an editor it selects the text (a page takes no shortcut override).
     KeyAction { action: "mail.selectAll"; enabled: root.mailKeys && !root.draftsView && root.inside(root.Window.activeFocusItem, list); onActivated: inbox.checkAll() }
+    // Select all and Select unread of the command palette and the selection menu: the loaded
+    // threads, wherever the focus is. The list then takes the focus, so the keys act on the
+    // selection.
+    readonly property bool canSelectAll: !draftsView && !outboxView && list.listView.count > 0
+    readonly property bool canSelectUnread: canSelectAll && inbox.unreadRows > 0
+    function selectAll() {
+        inbox.checkAll()
+        showSelected()
+    }
+    function selectUnread() {
+        inbox.checkUnread()
+        showSelected()
+    }
+    function showSelected() {
+        if (compact) showPage(1)
+        list.listView.forceActiveFocus()
+    }
     // Enter opens the cursor's thread; the checks and the bar stay.
     KeyAction {
         action: "mail.open"
@@ -783,6 +802,8 @@ AppFrame {
     readonly property alias sidebarAccounts: sidebarState.sidebarAccounts
     readonly property alias newTotal: sidebarState.newTotal
     readonly property alias unreadTotal: sidebarState.unreadTotal
+    // The Unified Inbox's number in the sidebar and on the rail's Mail button.
+    readonly property int sidebarTotal: countUnread ? unreadTotal : newTotal
 
     readonly property bool draftsView: mailbox === "drafts" && folder === "" && !inbox.searching
     // The Outbox (compose.md C12–C15): its own list and reader. It spans every account, and shows
@@ -1402,7 +1423,8 @@ AppFrame {
                 selectedAccount: root.scope
                 selectedKey: root.mailbox
                 selectedFolder: root.folder
-                unified: root.newTotal
+                unified: root.sidebarTotal
+                countUnread: root.countUnread
                 outbox: root.sidebarOutbox
                 // The header gives up its space as the account name flies to the list.
                 headerReveal: root.docked && root.scopeFlightNeeded ? dockMotion.progress : 1
@@ -1574,7 +1596,8 @@ AppFrame {
                 selectedAccount: root.scope
                 selectedKey: root.mailbox
                 selectedFolder: root.folder
-                unified: root.newTotal
+                unified: root.sidebarTotal
+                countUnread: root.countUnread
                 outbox: root.sidebarOutbox
                 onComposeClicked: { overlay.finishChoice(); root.compose.newMessage("sidebar") }
                 onMailboxActivated: (account, key, folderName) => { overlay.finishChoice(); root.go(account, key, folderName) }

@@ -152,6 +152,8 @@ Window {
         // The snippet line in the list (View options, Previews).
         property bool previews: true
         property bool dimReadThreads: true
+        // What the sidebar counts: new (new mail since you last looked) | unread (every unread thread).
+        property string sidebarCounts: "new"
         property bool relativeTimestamps: true
         property bool matchHtmlMail: true
         // system (the desktop's setting) | full | reduced
@@ -886,7 +888,8 @@ Window {
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
             calendar: window.calendarOpen && !window.settingsOpen
             settingsCurrent: window.settingsOpen
-            mailCount: shell.item?.newTotal ?? 0
+            mailCount: shell.item?.sidebarTotal ?? 0
+            countUnread: shell.item?.countUnread ?? false
             accounts: shell.item?.singleAccount ? [] : shell.item?.sidebarAccounts ?? []
             scopeIndex: shell.item?.scopeIndex ?? -1
             panelShown: stage.page?.panelShown ?? true
@@ -945,6 +948,7 @@ Window {
                 onDensityRequested: v => appearanceSettings.density = v
                 onPreviewsRequested: on => appearanceSettings.previews = on
                 dimReadThreads: appearanceSettings.dimReadThreads
+                countUnread: appearanceSettings.sidebarCounts === "unread"
                 matchHtmlMail: appearanceSettings.matchHtmlMail
                 defaultReplyAll: composeSettings.defaultReply === "replyAll"
                 searchOnServer: advancedSettings.searchOnServer
