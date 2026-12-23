@@ -1127,15 +1127,20 @@ Item {
         }
     }
 
-    // What ends every motion at once (rule 8): the window's size, ratio, theme or motion, a hidden
-    // window, another thread or page, a hand scroll during a rise, a modal popup. A window that
-    // shows again shows each send as it is now: what came while it hid shows no motion.
+    // What ends every motion at once (rule 8): the size of the window or of the reader (a drag of
+    // the divider, another layout), the ratio, theme or motion, a hidden window, another thread or
+    // page, a hand scroll during a rise, a modal popup. A window that shows again shows each send
+    // as it is now: what came while it hid shows no motion.
     readonly property real windowWidth: Window.window?.width ?? 0
     readonly property real windowHeight: Window.window?.height ?? 0
+    readonly property real readerWidth: pane?.width ?? 0
+    readonly property real readerHeight: pane?.height ?? 0
     readonly property real ratio: Window.window?.devicePixelRatio ?? 1
     readonly property bool shows: !!Window.window?.visible
     onWindowWidthChanged: finish()
     onWindowHeightChanged: finish()
+    onReaderWidthChanged: finish()
+    onReaderHeightChanged: finish()
     onRatioChanged: finish()
     onShowsChanged: finish()
     onThreadChanged: finish()
