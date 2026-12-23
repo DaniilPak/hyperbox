@@ -26,6 +26,8 @@ AppFrame {
     property alias previews: list.previews
     // Settings › Appearance › Account in the list: bar | dot | icon.
     property alias accountStyle: list.accountStyle
+    // Settings › Appearance › Sidebar counts: unread threads, not new mail.
+    property bool countUnread: false
     signal densityRequested(string value)
     signal previewsRequested(bool on)
     readonly property alias listOptions: listOptions
@@ -773,6 +775,8 @@ AppFrame {
     readonly property alias sidebarAccounts: sidebarState.sidebarAccounts
     readonly property alias newTotal: sidebarState.newTotal
     readonly property alias unreadTotal: sidebarState.unreadTotal
+    // The Unified Inbox's number in the sidebar and on the rail's Mail button.
+    readonly property int sidebarTotal: countUnread ? unreadTotal : newTotal
 
     readonly property bool draftsView: mailbox === "drafts" && folder === "" && !inbox.searching
     // The Outbox (compose.md C12–C15): its own list and reader. It spans every account, and shows
@@ -1392,7 +1396,8 @@ AppFrame {
                 selectedAccount: root.scope
                 selectedKey: root.mailbox
                 selectedFolder: root.folder
-                unified: root.newTotal
+                unified: root.sidebarTotal
+                countUnread: root.countUnread
                 outbox: root.sidebarOutbox
                 // The header gives up its space as the account name flies to the list.
                 headerReveal: root.docked && root.scopeFlightNeeded ? dockMotion.progress : 1
@@ -1564,7 +1569,8 @@ AppFrame {
                 selectedAccount: root.scope
                 selectedKey: root.mailbox
                 selectedFolder: root.folder
-                unified: root.newTotal
+                unified: root.sidebarTotal
+                countUnread: root.countUnread
                 outbox: root.sidebarOutbox
                 onComposeClicked: { overlay.finishChoice(); root.compose.newMessage("sidebar") }
                 onMailboxActivated: (account, key, folderName) => { overlay.finishChoice(); root.go(account, key, folderName) }
