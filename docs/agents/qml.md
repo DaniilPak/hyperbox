@@ -69,7 +69,7 @@ Each lesson cost an agent time once. The rule comes first, then the reason.
 - `Settings.value()` in a property's initial binding runs before `location` is set and reads the default file. Read a stored value in `Component.onCompleted` (`SnippetSettings.qml`).
 
 ## Garbage collector
-- Qt 6.12.0's incremental collector can drop the wrapper of a live non-visual object (an animation, a `QtObject`, a `Timer`) made while a collection ran (QTBUG-152364). Its QML properties then read undefined. Keep state that must stay on an item. To find such a case, run with `QV4_GC_TIMELIMIT=0` (the failure goes) and put a probe `QtObject { property var v: 1 }` beside the suspect.
+- Qt 6.12.0's incremental collector can drop the wrapper of a live non-visual object (an animation, a `QtObject`, a `Timer`) or of a control (`IconButton`: "Cannot find member data" on a line nobody touched) made while a collection ran (QTBUG-152364). Its QML properties then read undefined. Keep state that must stay on an item. To find such a case, run with `QV4_GC_TIMELIMIT=0` (the failure goes) and put a probe `QtObject { property var v: 1 }` beside the suspect.
 - `Cannot find member data` on a QtObject: its JavaScript storage is gone while the QObject lives. Touch such state only while it is in use (`NavStack.stopSwipe`).
 
 ## Screens and pixels

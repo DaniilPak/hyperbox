@@ -1,4 +1,5 @@
 // env: HYPERBOX_DATA_DIR=.
+// env: QV4_GC_TIMELIMIT=0
 import QtQuick
 import QtTest
 import Hyperbox
@@ -9,6 +10,8 @@ import "../../../ui/tests/support"
 // offline: no keyring and no sync) with a Hyperbox file: "Import a Hyperbox file" on the first
 // page, what is in the file, Back, the import on the real bridge, and "Open the inbox" with the
 // account that came in. The file is the fixture of the format's version 1.
+// The whole mail view is made in one go here, and Qt's incremental collector then drops parts of
+// it in one run of six under load (QTBUG-152364, docs/agents/qml.md): it is off.
 Item {
     id: test
     readonly property bool busy: driver.busy
@@ -41,7 +44,9 @@ Item {
             { what: "the inbox", until: () => !!app.shell() && !app.main.setupShown, then: () => {
                 const accounts = JSON.parse(MailService.accountsJson)
                 check(accounts.length === 1 && accounts[0].address === "ana@example.com" && accounts[0].name === "Work", "got " + MailService.accountsJson)
-            } }
+            } },
+            // The shell is made while the page fades: the test ends when both are done.
+            { what: "the first page is gone", until: () => setup() === null && app.shell().compose !== null && app.settled(app.shell()) }
         ]
     }
 }
