@@ -1,5 +1,8 @@
-//! Finds the accounts of other mail apps on this computer (docs/adr/0027). No Qt, no store, no
-//! network: the app shows what this crate finds, and the person signs in again in Hyperbox.
+//! Brings a person's setup into Hyperbox, from two places. No Qt, no store, no network.
+//!
+//! - The accounts of other mail apps on this computer (docs/adr/0027): the rest of this page.
+//!   The app shows what this crate finds, and the person signs in again in Hyperbox.
+//! - The Hyperbox file that another Hyperbox exported (docs/adr/0030): the module [`file`].
 //!
 //! ```text
 //! Roots ──scan──▶ for each client of CLIENTS, each Location of this platform:
@@ -31,6 +34,7 @@
 mod client;
 mod clients;
 mod config;
+pub mod file;
 mod found;
 mod roots;
 mod scan;
