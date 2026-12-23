@@ -162,6 +162,8 @@ Item {
             { what: "Reply opens the pane, then its box", until: () => reader.visible && shell.compose.replying,
               then: () => {
                   check(shell.currentThread === test.opened, "the cursor's thread")
+                  // After a scroll, Qt does not hold the current row in view by itself.
+                  view.positionViewAtBeginning()
                   shell.chooseLayout("bottom")
               } },
             { what: "Bottom puts the pane under the list", until: () => shell.below && area(reader).y > area(list).y && inView(9),
