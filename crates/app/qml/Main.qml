@@ -6,10 +6,11 @@ import Hyperbox.Ui
 Window {
     id: window
 
-    // Where the app draws the window buttons (Windows), the flags name them: Qt's Alt+Space system
-    // menu greys Minimize and Maximize for a window whose flags do not.
+    // Where the app draws the window buttons, the flags name them: Qt's Alt+Space system menu
+    // (Windows) greys Minimize and Maximize for a window whose flags do not. Where it draws the
+    // frame too (Linux), the desktop gives the window none.
     flags: !chrome.active ? Qt.Window
-        : Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint
+        : Qt.Window | (edge.active ? Qt.FramelessWindowHint : Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint)
             | (chrome.appButtons ? Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinimizeButtonHint
                 | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint : 0)
     width: 1280
@@ -19,6 +20,10 @@ Window {
     visible: false
     // The scope on screen (sidebar.md): "Inbox · Work · Hyperbox".
     title: displayingCalendar && !settingsOpen ? (calendar.item?.windowTitle ?? qsTr("Unified Calendar · Hyperbox")) : shell.item && !settingsOpen ? shell.item.windowTitle : qsTr("Hyperbox")
+
+    // The window's round corners while the app draws its frame; 0 while it fills the screen or a
+    // side of it, and where a window cannot be see-through (`cpp/window_chrome_linux.cpp` sets it).
+    property real cornerRadius: 0
 
     minimumWidth: shell.item ? shell.item.windowMinimumWidth : 640
 
@@ -158,8 +163,8 @@ Window {
         property bool matchHtmlMail: true
         // system (the desktop's setting) | full | reduced
         property string motion: "system"
-        // macOS: the app draws under the title bar, and the window buttons sit in the rail;
-        // false keeps the system's title bar (WindowChrome).
+        // The app draws in the title bar's place, and the window buttons sit in the rail (macOS)
+        // or at the top right; false keeps the system's title bar (WindowChrome).
         property bool hideTitleBar: true
         // false: a mouse wheel notch moves at once, with no easing (WheelScroller).
         property bool smoothScrolling: true
@@ -1186,8 +1191,8 @@ Window {
         active: Platform.contentUnderTitleBar && appearanceSettings.hideTitleBar
     }
 
-    // Windows: the window buttons, drawn by the app at the window's top-right corner over the
-    // header there, which keeps their room (WindowFrame).
+    // Windows and Linux: the window buttons, drawn by the app at the window's top-right corner
+    // over the header there, which keeps their room (WindowFrame).
     WindowButtons {
         id: windowButtons
         z: 1000
@@ -1207,6 +1212,15 @@ Window {
             : window.displayingCalendar ? inset + 28
             : (shell.item?.cornerActionsCenter ?? -1) >= 0 ? shell.item.cornerActionsCenter
             : inset + rowHeight / 2
+    }
+    // Linux: the frame the desktop gives no more, over everything in the window (popups are in the
+    // window's overlay, a million up).
+    WindowEdge {
+        id: edge
+        z: 2000000
+        window: window
+        active: chrome.active && Platform.appWindowFrame
+        radius: window.cornerRadius
     }
     Binding { target: WindowFrame; property: "buttonsRoom"; value: windowButtons.visible ? windowButtons.buttonWidth * 3 : 0 }
 

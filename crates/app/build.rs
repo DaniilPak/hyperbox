@@ -39,6 +39,7 @@ fn main() {
                     "qml/StartupProblem.qml",
                     "qml/WindowButtons.qml",
                     "qml/WindowChrome.qml",
+                    "qml/WindowEdge.qml",
                     "qml/AgentAccessTable.qml",
                     "qml/AgentBulkNote.qml",
                     "qml/AgentCommandPage.qml",
@@ -185,13 +186,18 @@ fn main() {
                 .file("src/macos_ffi.rs")
                 .cpp_file("cpp/dock.mm")
                 .cpp_file("cpp/menubar.mm")
-                .cpp_file("cpp/window_chrome.mm")
+                .cpp_file("cpp/window_chrome_macos.mm")
         } else if target_os == "windows" {
             // The notification-area icon, the taskbar badge and the window's frame.
             builder
                 .file("src/windows_ffi.rs")
                 .cpp_file("cpp/taskbar.cpp")
-                .cpp_file("cpp/window_frame.cpp")
+                .cpp_file("cpp/window_chrome_windows.cpp")
+        } else if target_os == "linux" {
+            // The window's frame where the app draws it.
+            builder
+                .file("src/linux_ffi.rs")
+                .cpp_file("cpp/window_chrome_linux.cpp")
         } else {
             builder
         };
@@ -247,8 +253,8 @@ fn main() {
                 // Avoid a temporary assembly file for each generated QML source.
                 cc.flag_if_supported("-pipe");
                 cc.include("cpp");
-                // The Objective-C++ files (dock.mm, menubar.mm, window_chrome.mm) keep their AppKit
-                // objects under ARC: without it, an object a getter returns (the menu bar's status
+                // The Objective-C++ files (dock.mm, menubar.mm, window_chrome_macos.mm) keep
+                // their AppKit objects under ARC: without it, an object a getter returns (the menu bar's status
                 // item) is freed when the autorelease pool drains, and the next message to it
                 // crashes the app.
                 if target_os == "macos" {
@@ -359,8 +365,8 @@ fn env_value(app_dir: &std::path::Path, name: &str) -> Option<String> {
 
 /// Windows: the app icon as the executable's IDI_ICON1 (Explorer, the taskbar and Qt's windows
 /// show it), the dev icon for a dev profile (the rule of crates/core/build.rs); its name and
-/// version (VERSIONINFO); and the system libraries of cpp/taskbar.cpp and cpp/window_frame.cpp. The resource compiler is
-/// LLVM's in a build from Linux, else the Windows SDK's.
+/// version (VERSIONINFO); and the system libraries of cpp/taskbar.cpp and
+/// cpp/window_chrome_windows.cpp. The resource compiler is LLVM's in a build from Linux, else the Windows SDK's.
 fn windows_resources(app_dir: &std::path::Path) {
     for lib in ["shell32", "user32", "ole32", "advapi32", "comctl32"] {
         println!("cargo:rustc-link-lib={lib}");

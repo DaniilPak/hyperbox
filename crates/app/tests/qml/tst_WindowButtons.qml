@@ -4,12 +4,12 @@ import Hyperbox
 import Hyperbox.Ui
 import "../../../ui/tests/support"
 
-// Run by crates/app/tests/qml.rs. The app's window buttons (Windows, title bar hidden) on the
+// Run by crates/app/tests/qml.rs. The app's window buttons (Windows and Linux, title bar hidden) on the
 // real app window (Main.qml) in the demo, with the title bar's work turned on as Windows has it:
 // the headers keep their room, the glyphs sit on the reader toolbar's row, a click on each button
 // minimizes, maximizes and restores, and a double click on a header's empty part maximizes the
-// window. Windows' own input (its hit test, Snap Layouts) is `cpp/window_frame.cpp`'s, checked on
-// Windows.
+// window. Windows' own input (its hit test, Snap Layouts) is
+// `cpp/window_chrome_windows.cpp`'s, checked on Windows.
 Item {
     id: test
     readonly property bool busy: driver.busy

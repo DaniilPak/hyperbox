@@ -3,12 +3,12 @@ import QtQuick.Templates as T
 import Hyperbox
 import Hyperbox.Ui
 
-// The window buttons where the app draws them (Platform.appWindowButtons: Windows, with the title
-// bar hidden): minimize, maximize or restore, and close at the window's top-right corner, drawn
-// as Windows 11 draws its own. They sit in the header of the pane at that corner, which keeps
+// The window buttons where the app draws them (Platform.appWindowButtons: Windows and Linux, with
+// the title bar hidden): minimize, maximize or restore, and close at the window's top-right corner,
+// drawn as Windows 11 draws its own. They sit in the header of the pane at that corner, which keeps
 // their width free (WindowFrame.buttonsRoom). Windows treats the maximize button as its own
-// (`cpp/window_frame.cpp`), so its Snap Layouts flyout opens over it. Main places this at the
-// window's top-right corner.
+// (`cpp/window_chrome_windows.cpp`), so its Snap Layouts flyout opens over it. Main places this at
+// the window's top-right corner.
 Item {
     id: root
 
@@ -45,7 +45,7 @@ Item {
     onMaximizeAreaChanged: Platform.placeMaximizeButton(maximizeArea.x, maximizeArea.y, maximizeArea.width, maximizeArea.height)
 
     // Windows' caption glyphs (Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets on Windows 10),
-    // the shapes every Windows app shows. Elsewhere (a capture on Linux) the buttons draw them.
+    // the shapes every Windows app shows. Elsewhere (Linux) the buttons draw them.
     readonly property string glyphFont: ["Segoe Fluent Icons", "Segoe MDL2 Assets"].find(f => Qt.fontFamilies().includes(f)) ?? ""
 
     component CaptionButton: T.AbstractButton {
