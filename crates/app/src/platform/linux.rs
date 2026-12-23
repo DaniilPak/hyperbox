@@ -220,7 +220,14 @@ mod tests {
 
     #[test]
     fn the_app_draws_the_frame_only_where_windows_float() {
-        for names in ["GNOME", "ubuntu:GNOME", "KDE", "X-Cinnamon", "Budgie:GNOME", "XFCE"] {
+        for names in [
+            "GNOME",
+            "ubuntu:GNOME",
+            "KDE",
+            "X-Cinnamon",
+            "Budgie:GNOME",
+            "XFCE",
+        ] {
             assert!(floats_windows(names), "{names}");
         }
         for names in ["Hyprland", "sway", "niri", "i3", "sway:wlroots", ""] {
