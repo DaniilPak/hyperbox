@@ -35,7 +35,7 @@ T.Popup {
     property real spread: iconsOnly ? 0 : 1
     Behavior on spread {
         enabled: control.travelling
-        NumberAnimation { duration: Theme.spring.smooth.duration * Theme.motionScale; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.spring.smooth.curve }
+        NumberAnimation { duration: Theme.duration.slow * Theme.motionScale; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easing.standard }
     }
     // From the pane, not from the bar: Qt puts a popup in its new place after the pane changes.
     function middle() { return control.parent.mapToItem(null, control.parent.width / 2, 0).x }
@@ -63,9 +63,9 @@ T.Popup {
         target: control
         property: "away"
         to: 0
-        duration: Theme.spring.smooth.duration * Theme.motionScale
+        duration: Theme.duration.slow * Theme.motionScale
         easing.type: Easing.BezierSpline
-        easing.bezierCurve: Theme.spring.smooth.curve
+        easing.bezierCurve: Theme.easing.standard
         onFinished: control.travelling = false
     }
     // inbox | folder | trash

@@ -89,9 +89,9 @@ Item {
         }
         // The cut comes as the parts arrive, and is gone as they leave.
         for (const fade of [narrowFade, narrowEndFade])
-            fade.go(held?.narrow ?? (widens ? 1 : 0), widens ? 0 : 1, widens ? Theme.spring.smooth.curve : Theme.easing.exit, duration)
+            fade.go(held?.narrow ?? (widens ? 1 : 0), widens ? 0 : 1, widens ? Theme.easing.standard : Theme.easing.exit, duration)
         // The buttons that go back come from what is left of them.
-        arriveFade.go(held?.leave ?? 0, 1, Theme.spring.smooth.curve, duration)
+        arriveFade.go(held?.leave ?? 0, 1, Theme.easing.standard, duration)
         leaveFade.go(held?.arrive ?? 1, 0, Theme.easing.enter, duration)
         held = null
         running = true
