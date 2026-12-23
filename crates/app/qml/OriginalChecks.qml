@@ -10,8 +10,6 @@ FocusScope {
     id: root
 
     required property var checks
-    // "Gmail"; empty for a provider without a name.
-    property string provider
     property bool canMarkSpam: false
     readonly property bool none: checks.verdict === "none"
     signal spamRequested()
@@ -142,13 +140,13 @@ FocusScope {
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 2
-                                    // StyledText for the colored first word: every other word is escaped.
+                                    // RichText for the colored first word: every other word is escaped.
                                     Label {
                                         Layout.fillWidth: true
                                         style: Theme.text.row
                                         wrapMode: Text.Wrap
-                                        textFormat: Text.StyledText
-                                        text: `<font color="${check.ink}"><b>${root.escaped(check.modelData.status)}.</b></font> ${root.escaped(check.modelData.text)}`
+                                        textFormat: Text.RichText
+                                        text: `<span style="color:${check.ink}; font-weight:500">${root.escaped(check.modelData.status)}.</span> ${root.escaped(check.modelData.text)}`
                                         Accessible.name: check.modelData.name + ": " + check.modelData.status + ". " + check.modelData.text
                                     }
                                     Label {

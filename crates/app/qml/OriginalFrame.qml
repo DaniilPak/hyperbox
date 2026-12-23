@@ -22,7 +22,8 @@ FocusScope {
     readonly property OriginalMessage message: original
     readonly property var head: original.headJson ? JSON.parse(original.headJson) : null
     readonly property var info: original.infoJson ? JSON.parse(original.infoJson) : null
-    readonly property bool ready: original.state === "ready" && info !== null
+    property string phase: original.state
+    readonly property bool ready: phase === "ready" && info !== null
     readonly property bool narrow: width < 760
     property string tab: "source"
     property bool wrap: true
@@ -259,7 +260,7 @@ FocusScope {
                 objectName: "originalSkeleton"
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 20; topMargin: 16 }
                 visible: pending
-                pending: original.state === "loading"
+                pending: root.phase === "loading"
                 spacing: 12
                 lines: [28, 62, 54, 58, 40, 24, 66, 60, 48, 30, 34, 30, 44, 38, 40]
                 label: qsTr("Downloading the original")
@@ -278,13 +279,13 @@ FocusScope {
                             body: qsTr("It was deleted or moved on another device, so Hyperbox cannot show the original."), button: "" },
                     failed: { icon: "alert", title: qsTr("Hyperbox could not get the original"), button: qsTr("Try again"),
                               body: qsTr("The server did not answer as expected. Try again in a moment.") }
-                })[original.state] ?? null
+                })[root.phase] ?? null
                 visible: problem !== null
                 icon: problem?.icon ?? "alert"
                 title: problem?.title ?? ""
                 body: problem?.body ?? ""
                 actions: problem?.button ? [{ label: problem.button }] : []
-                onActionClicked: original.state === "auth" ? root.accountsRequested(root.head.account) : original.open(root.messageId)
+                onActionClicked: root.phase === "auth" ? root.accountsRequested(root.head.account) : original.open(root.messageId)
             }
         }
 
@@ -305,12 +306,12 @@ FocusScope {
                     elide: Text.ElideRight
                     font.features: { "tnum": 1 }
                     text: {
-                        if (original.state === "loading") return root.head?.size > 0 ? qsTr("Downloading the original · %1").arg(Format.size(root.head.size)) : qsTr("Downloading the original")
+                        if (root.phase === "loading") return root.head?.size > 0 ? qsTr("Downloading the original · %1").arg(Format.size(root.head.size)) : qsTr("Downloading the original")
                         if (!root.ready) return ""
                         const files = root.info.parts.filter(p => !p.multipart)
                         switch (root.tab) {
                         case "source": return qsTr("%1 lines · %2").arg(Format.exactCount(root.info.lines)).arg(Format.size(root.info.bytes))
-                        case "parts": return qsTr("%1 decoded").arg(qsTr("%n part(s)", "", files.length) + " · " + Format.size(files.reduce((sum, p) => sum + p.size, 0)))
+                        case "parts": return qsTr("%1 decoded").arg((files.length === 1 ? qsTr("1 part") : qsTr("%1 parts").arg(Format.exactCount(files.length))) + " · " + Format.size(files.reduce((sum, p) => sum + p.size, 0)))
                         case "checks": return root.info.checks.verdict === "none" ? "" : root.info.checks.server
                             ? qsTr("Checked by %1 when the message arrived").arg(root.info.checks.server) : qsTr("Checked by your server when the message arrived")
                         default: return root.info.path.nodes.length ? qsTr("Times are in your time zone") : ""

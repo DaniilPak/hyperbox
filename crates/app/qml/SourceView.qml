@@ -157,6 +157,13 @@ T.Control {
         }
     }
 
+    FontMetrics { id: metrics; font: digit.font }
+    // Rich text puts the glyphs at the foot of a line of a fixed height; the numbers (Label) sit in
+    // its middle, as in the design. This brings the code up to them.
+    readonly property int lift: {
+        const free = lineHeight - Math.round(metrics.ascent) - Math.round(metrics.descent)
+        return free - Math.floor(free / 2)
+    }
     TextMetrics {
         id: digit
         font.family: Theme.fontMono
@@ -234,6 +241,7 @@ T.Control {
                 renderType: Text.NativeRendering
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.px(12)
+                transform: Translate { y: -root.lift }
                 tabStopDistance: 4 * digit.advanceWidth
                 color: Theme.fgMuted
                 selectionColor: Theme.highlight

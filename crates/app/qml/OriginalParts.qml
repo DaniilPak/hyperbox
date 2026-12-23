@@ -250,9 +250,11 @@ FocusScope {
                     }
                 }
             }
+            Separator { visible: root.part?.text ?? false }
             RowLayout {
                 visible: root.part?.text ?? false
                 Layout.fillWidth: true
+                Layout.topMargin: 8
                 Layout.leftMargin: root.narrow ? 16 : 20
                 Layout.rightMargin: 16
                 Layout.bottomMargin: 8

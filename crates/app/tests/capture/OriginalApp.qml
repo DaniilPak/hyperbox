@@ -6,8 +6,9 @@ import Hyperbox.Ui
 
 // The View original window in the demo, one state per run (artboards ViewOriginal*):
 //   hyperbox-capture file://$PWD/crates/app/tests/capture/OriginalApp.qml <dir>/<state>-dark-1080x760.png 1080 760
-// States: source, find, body, unfolded, nowrap, parts, file, auth, authfailed, authnone, path,
-// loading, offline, gone. THEME names a stock theme by its id ("everforest").
+// States: source, find, body, unfolded, nowrap, html, parts, file, auth, authfailed, authnone,
+// path, pathnone, loading, offline, gone. A stock theme's id goes after the state:
+// html_everforest-dark-1080x760.png.
 // It draws the window's content (OriginalFrame) in the capture's own window.
 Item {
     id: test
@@ -37,7 +38,13 @@ Item {
         }
     }
     readonly property OriginalFrame view: frame.item?.content ?? null
-    readonly property int row: state.startsWith("authfailed") ? 10 : 0
+    readonly property int row: state === "authfailed" || state === "html" ? 10 : 0
+    readonly property string theme: parts[2] ? "stock:" + parts[2].replace("_", "-") : ""
+    function dress() {
+        const e = JSON.parse(Themes.listJson).find(e => e.id === theme)
+        Theme.systemPalettes = { "system-dark": e.dark.palette, "system-light": e.light.palette }
+        Theme.current = "system-" + parts[3]
+    }
 
     property int ticks: 0
     property int step: 0
@@ -47,12 +54,13 @@ Item {
         repeat: true
         onTriggered: {
             test.ticks++
-            if (test.step === 0 && threads.threadCount > 10) {
+            if (test.step === 0 && threads.threadCount > 10 && (test.theme === "" || Themes.listJson !== "")) {
+                if (test.theme) test.dress()
                 reader.open(threads.threadId(test.row))
                 test.step = 1
             } else if (test.step === 1 && reader.json) {
                 const messages = JSON.parse(reader.json).messages
-                frame.message = test.state === "authnone" ? messages[1].id : test.state === "gone" ? 999999 : messages[messages.length - 1].id
+                frame.message = ["authnone", "pathnone"].includes(test.state) ? messages[1].id : test.state === "gone" ? 999999 : messages[messages.length - 1].id
                 frame.active = true
                 test.step = 2
             } else if (test.step === 2 && (test.view.ready || test.state === "gone" && test.view.message.state === "gone") && test.view.lines.rowCount() >= 0) {
@@ -69,12 +77,15 @@ Item {
         const v = view
         switch (state) {
         case "find": v.find(); v.findField.text = "example.com"; break
+        case "unfolded": for (let i = 0; i < v.source.view.count; ++i) v.lines.unfold(i); v.source.view.positionViewAtIndex(38, ListView.Beginning); break
+        case "loading": case "offline": v.phase = state; break
+        case "html": v.tab = "parts"; Qt.callLater(() => find(v, "originalParts").item.choose(v.info.parts.findIndex(p => p.mime === "text/html"))); break
         case "body": v.source.view.positionViewAtEnd(); break
         case "nowrap": v.wrap = false; break
         case "parts": v.tab = "parts"; break
         case "file": v.tab = "parts"; Qt.callLater(() => find(v, "originalParts").item.choose(v.info.parts.length - 1)); break
         case "auth": case "authfailed": case "authnone": v.tab = "checks"; break
-        case "path": v.tab = "path"; break
+        case "path": case "pathnone": v.tab = "path"; break
         }
     }
     function find(item, name) {
