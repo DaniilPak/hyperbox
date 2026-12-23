@@ -38,6 +38,9 @@ Window {
         Qt.callLater(unload)
     }
     function unload() {
+        // The list goes with the Loader a turn later: with rows still to make, it would make them in
+        // a context that is gone.
+        if (frame) frame.source.view.model = null
         content.active = false
         win.destroy()
     }

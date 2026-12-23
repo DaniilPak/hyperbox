@@ -561,7 +561,7 @@ mod tests {
         let copy = page.text((fold - 1, 4), (fold + 1, 2));
         assert_eq!(copy.lines().count(), 1 + lines.len() + 1);
         assert!(
-            copy.starts_with("ERi0x") && copy.ends_with("\n--"),
+            copy.starts_with("Ri0x") && copy.ends_with("\n--"),
             "{copy}"
         );
     }

@@ -225,9 +225,9 @@ ColumnLayout {
         easing.type: Easing.BezierSpline
         easing.bezierCurve: Theme.easing.standard
     }
-    // `page`: from a right-click in a mail page, its part of the menu (HtmlBody.contextRequested).
     // "View original" of a message (AppShell.openOriginal).
     signal originalRequested(real message)
+    // `page`: from a right-click in a mail page, its part of the menu (HtmlBody.contextRequested).
     signal messageMenuRequested(var message, Item anchor, real x, real y, bool keyboard, var page)
     signal composeRequested(string kind, real message)
     // A key showed or hid a message's details.
