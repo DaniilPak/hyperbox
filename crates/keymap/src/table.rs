@@ -267,6 +267,7 @@ mod tests {
                 { "id": "hyperbox", "name": "Hyperbox" },
                 { "id": "superhuman", "name": "Superhuman" },
                 { "id": "gmail", "name": "Gmail" },
+                { "id": "thunderbird", "name": "Thunderbird" },
             ])
         );
         assert_eq!(

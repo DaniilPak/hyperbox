@@ -51,6 +51,32 @@ pub const PRESETS: &[Preset] = &[
             ("mail.replyAll", &["A"]),
         ],
     },
+    Preset {
+        id: "thunderbird",
+        name: "Thunderbird",
+        // Thunderbird's own key sets: mail/base/content/mainKeySet.inc.xhtml, the composer's and
+        // the calendar's, with their en-US key letters.
+        keys: &[
+            // Ctrl O opens the message in a window of its own there.
+            ("mail.open", &["Enter", "Ctrl+O"]),
+            ("mail.toggleRead", &["M"]),
+            ("mail.archive", &["A"]),
+            // Ctrl M is also new mail there, but it minimizes the window on macOS.
+            ("mail.compose", &["Ctrl+N"]),
+            ("mail.reply", &["Ctrl+R"]),
+            ("mail.replyAll", &["Ctrl+Shift+R"]),
+            ("mail.forward", &["Ctrl+L"]),
+            // The next and the previous message.
+            ("workspace.next", &["F"]),
+            ("workspace.previous", &["B"]),
+            // The quick filter. Ctrl K, the search of everything there, stays the command palette.
+            ("workspace.search", &["Ctrl+Shift+K"]),
+            ("calendar.newEvent", &["Ctrl+I"]),
+            ("calendar.today", &["Alt+End"]),
+            ("compose.sendLater", &["Ctrl+Shift+Enter"]),
+            ("compose.popOut", &["Ctrl+Shift+P"]),
+        ],
+    },
 ];
 
 impl Preset {
@@ -287,6 +313,43 @@ mod tests {
         // Keys that do something else in Gmail (back to the list, a reply in a new window) and
         // that Hyperbox has no action for.
         for free in ["U", "Shift+R"] {
+            assert!(
+                map.check("mail.details", free).is_ok(),
+                "{free} runs nothing"
+            );
+        }
+    }
+
+    #[test]
+    fn the_thunderbird_preset_has_thunderbirds_keys() {
+        // Thunderbird's own key sets, for the actions Hyperbox has. Its accel is `Ctrl` here.
+        let map = Keymap::load(SYSTEMS[0], "thunderbird", "");
+        for (action, expected) in [
+            ("mail.open", &["Return", "Ctrl+O"][..]),
+            ("mail.toggleRead", &["M"]),
+            ("mail.archive", &["A"]),
+            ("mail.star", &["S"]),
+            ("mail.compose", &["Ctrl+N"]),
+            ("mail.reply", &["Ctrl+R"]),
+            ("mail.replyAll", &["Ctrl+Shift+R"]),
+            ("mail.replyList", &["Ctrl+Shift+L"]),
+            ("mail.forward", &["Ctrl+L"]),
+            ("mail.selectAll", &["Ctrl+A"]),
+            ("workspace.next", &["F"]),
+            ("workspace.previous", &["B"]),
+            ("workspace.search", &["Ctrl+Shift+K"]),
+            ("calendar.newEvent", &["Ctrl+I"]),
+            ("calendar.today", &["Alt+End"]),
+            ("compose.send", &["Ctrl+Return"]),
+            ("compose.sendLater", &["Ctrl+Shift+Return"]),
+            ("compose.attach", &["Ctrl+Shift+A"]),
+            ("app.quit", &["Ctrl+Q"]),
+        ] {
+            assert_eq!(keys(&map, action), expected, "{action}");
+        }
+        assert!(keys(&map, "mail.delete").contains(&"Del".to_owned()));
+        // Plain keys that are new mail, a reply and a forward here run nothing there.
+        for free in ["C", "R", "Shift+R"] {
             assert!(
                 map.check("mail.details", free).is_ok(),
                 "{free} runs nothing"

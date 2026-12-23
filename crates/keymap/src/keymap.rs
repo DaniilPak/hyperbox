@@ -1259,7 +1259,7 @@ mod tests {
         let saved = r#"[
             {"action":"mail.gone","keys":"Q"},
             {"action":"mail.star","keys":"E"},
-            {"action":"calendar.newEvent","keys":"Ctrl+N"},
+            {"action":"compose.send","keys":"Ctrl+Enter"},
             {"action":"mail.star","keys":"Ctrl+Nope"},
             {"keys":"Q"}
         ]"#;
@@ -1420,7 +1420,7 @@ mod tests {
         let map = Keymap::load(
             LINUX,
             "superhuman",
-            r#"[{"action":"calendar.newEvent","keys":"Ctrl+N"}]"#,
+            r#"[{"action":"compose.send","keys":"Ctrl+Enter"}]"#,
         );
         assert_eq!(map.problems()[0].reason, "duplicate_built_in");
     }
@@ -1435,9 +1435,9 @@ mod tests {
         };
         assert!(aside("superhuman", "app.commandPalette", "Ctrl+Shift+P"));
         assert!(aside("hyperbox", "calendar.today", "N"));
-        // Every preset has E for Archive.
-        assert!(!aside("hyperbox", "mail.star", "E"));
-        assert!(!aside("superhuman", "mail.star", "E"));
+        // Every preset has S for Star.
+        assert!(!aside("hyperbox", "mail.move", "S"));
+        assert!(!aside("superhuman", "mail.move", "S"));
         // Another key of the person's own has it: no preset frees it.
         let map = Keymap::load(
             LINUX,
