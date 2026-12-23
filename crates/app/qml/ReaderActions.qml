@@ -10,6 +10,11 @@ Item {
     id: actions
     required property var shell
     required property var stack
+    // The actions of a thread's own window (ReaderWindow): no list there to select in, and no
+    // second window.
+    property bool windowed: false
+    // Archive, Delete, a move or a spam mark took these threads from where they were.
+    signal moved(var ids)
     readonly property alias menu: menu
     readonly property alias picker: picker
     readonly property alias pdfDialog: pdfDialog
@@ -52,6 +57,7 @@ Item {
     function fromSender(name, address) {
         return action("fromSender", qsTr("All mail from %1").arg(name?.split(" ")[0] || address), "search")
     }
+    function openWindow() { return action("openWindow", qsTr("Open in new window"), "external") }
     // Why Archive is off: the folder the person chose left the server, or the account has none.
     // Both point to the choice in Settings › Accounts.
     function archiveReason(rows) {
@@ -71,6 +77,7 @@ Item {
         entries.push(rows.every(c => c.starred) ? action("unstar", qsTr("Unstar"), "star-fill", Keymap.hint("mail.star")) : action("star", qsTr("Star"), "star", Keymap.hint("mail.star")))
         entries.push(rows.some(c => c.unread) ? action("read", qsTr("Mark as read"), "mark-read", Keymap.hint("mail.toggleRead")) : action("unread", qsTr("Mark as unread"), "mark-unread", Keymap.hint("mail.toggleRead")))
         if (bulk) {
+            if (rows.length === 1) entries.push(openWindow())
             // The selection menu (artboard MenuSelection): Clear selection, then Delete. Select
             // unread replaces the selection.
             if (shell.canSelectUnread) entries.push(action("selectUnread", qsTr("Select unread"), "check-square"))
@@ -80,9 +87,10 @@ Item {
             return entries
         } else {
             entries.push({separator:true})
+            if (!windowed) entries.push(openWindow())
             if (first.fromAddress) entries.push(fromSender(first.fromName, first.fromAddress))
             entries.push(action("savePdf", qsTr("Save as PDF"), "download"))
-            entries.push(action("select", qsTr("Select"), "check-square", Keymap.hint("mail.select")))
+            if (!windowed) entries.push(action("select", qsTr("Select"), "check-square", Keymap.hint("mail.select")))
         }
         entries.push({separator:true})
         entries.push(rows.every(c => c.inSpam)
@@ -179,7 +187,7 @@ Item {
             const rows = req.ids.map(key => req.data[key])
             const items = actions.threadItems(rows)
             if (req.kind === "palette") {
-                actions.paletteItems = items.filter(item => item.id && !item.reason)
+                actions.paletteItems = items.filter(item => item.id && !item.reason && item.id !== "openWindow")
                 return
             }
             actions.messageTarget = null
@@ -255,6 +263,7 @@ Item {
         case "unreadFrom": shell.stopAutoRead(messageThread); MailService.markUnreadFrom(messageThread, m.id); return
         case "fromSender": shell.searchSender(m ? m.sender.email : c.fromAddress); return
         case "move": picker.rows = rows.slice(); picker.query = ""; picker.open(); picker.input.forceActiveFocus(); return
+        case "openWindow": shell.openThreadWindow(c.id); return
         case "select": toggleSelection(c.id); return
         case "selectUnread": shell.selectUnread(); return
         case "clear": shell.threads.clearChecked(); return
@@ -276,7 +285,9 @@ Item {
             case "read": case "unread": shell.stopAutoRead(row.id); MailService.setUnread(row.id, id === "unread"); break
             }
         }
-        if (id === "archive") shell.offerUnarchive(rows.map(row => row.id))
+        const ids = rows.map(row => row.id)
+        if (id === "archive") shell.offerUnarchive(ids)
+        if (["archive", "delete", "spam", "notSpam", "inbox"].includes(id)) moved(ids)
     }
     Menu {
         id: menu
@@ -348,8 +359,10 @@ Item {
         onActivated: item => {
             if (actions.selected.length && rows.every(r => actions.selected.includes(r.id)))
                 actions.shell.removeTogether(rows, "move", item.folderId, item.label)
-            else
+            else {
                 actions.move(rows, item.folderId)
+                actions.moved(rows.map(r => r.id))
+            }
         }
     }
 }

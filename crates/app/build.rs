@@ -86,6 +86,8 @@ fn main() {
                     "qml/UsageSettings.qml",
                     "qml/ReaderActions.qml",
                     "qml/ReaderState.qml",
+                    "qml/ReaderWindow.qml",
+                    "qml/ThreadPane.qml",
                     "qml/MailCommands.qml",
                     "qml/CommandCenter.qml",
                     "qml/CommandSource.qml",

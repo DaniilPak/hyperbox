@@ -57,6 +57,8 @@ ColumnLayout {
     function showSender(anchor, message) { senderPopup.show(anchor, message) }
     // Cards and HTML show without motion (a compact window: the page push is the motion).
     property bool instantMotion: false
+    // One file tile per row: a compact window, or a reader window (ReaderWindow) as narrow.
+    property bool narrowFiles: Window.width < Theme.widthMedium
     // Remote images wait until the user allows them. Off by default (owner decision 2026-11-11);
     // Settings › Accounts sets it.
     property bool blockRemoteImages: false
@@ -914,7 +916,7 @@ ColumnLayout {
             starred: message?.starred ?? false
             snippet: message ? message.snippet : ""
             attachments: message ? message.attachments.map(a => messageAttachments.tileOf(messageId, a)) : []
-            narrowFiles: root.Window.width < Theme.widthMedium
+            narrowFiles: root.narrowFiles
             readonly property bool imagesBlocked: !!message && message.html && message.remote_content && !images
             // The invitation card over the body, and the blocked images banner.
             notice: message && !message.loading ? notices : imagesBlocked ? imagesNotice : null
