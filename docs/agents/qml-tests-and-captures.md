@@ -25,3 +25,4 @@
 - A debug binary reads QML from the source tree it was built in (`CARGO_MANIFEST_DIR`): a slot's `hyperbox-capture` tests that slot's QML. A new singleton needs a build (the qmldir comes from the build); a new plain type in the same folder loads from source.
 - A capture of real mail runs with `HYPERBOX_DATA_DIR=<store copy>` and a driver that opens a row. Only on a scratch copy, never in the PR.
 - For GPU-only problems, run the capture in a headless Weston: `weston --backend=headless --renderer=gl --idle-time=0 --socket=hbrepro`, then `WAYLAND_DISPLAY=hbrepro HYPERBOX_CAPTURE_PLATFORM=wayland hb.py capture …`.
+- To see the drawing without a GPU (what a start with failed graphics shows), set `HYPERBOX_CAPTURE_BACKEND=software`. No shader or layer effect draws there: check a part that uses one.

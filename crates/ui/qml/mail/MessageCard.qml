@@ -1189,7 +1189,7 @@ T.Control {
                 sourceComponent: root.bodyComponent
                 // On for the page's life: a layer that turns on or off while the window resizes
                 // crashes Qt in QQuickShaderEffectSource::itemGeometryChanged (AttachmentTile).
-                layer.enabled: true
+                layer.enabled: Graphics.shaders
                 layer.effect: MultiEffect {
                     maskEnabled: true
                     maskSource: corners
