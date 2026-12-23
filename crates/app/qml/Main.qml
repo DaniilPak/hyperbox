@@ -172,7 +172,14 @@ Window {
         onThemeChanged: window.applyTheme()
         onThemeLightChanged: window.applyTheme()
     }
-    ThemeState { id: appTheme; appearance: appearanceSettings }
+    Settings {
+        id: lastShownTheme
+        location: AppInfo.settingsFile
+        category: "lastShownTheme"
+        property bool dark: true
+        property string palettes: "{}"
+    }
+    ThemeState { id: appTheme; appearance: appearanceSettings; lastShown: lastShownTheme }
     Binding { target: Format; property: "relativeTimestamps"; value: appearanceSettings.relativeTimestamps }
     Binding { target: Theme; property: "layout"; value: appearanceSettings.layout }
     Binding { target: Theme; property: "smoothScrolling"; value: appearanceSettings.smoothScrolling }
@@ -1400,7 +1407,8 @@ Window {
     function followDesktop() {
         applyTheme()
         console.info("hyperbox: System theme from " + (DesktopTheme.sources.replace(/\n/g, ", ") || "no desktop settings"))
-        openAtStart()
+        // After the theme, which applies later in this turn: the first frame has it.
+        Qt.callLater(openAtStart)
     }
 
     // Later in this turn: a change handler of a setting runs before ThemeState's bindings read the
@@ -1409,7 +1417,9 @@ Window {
         Qt.callLater(applyThemeNow)
     }
     function applyThemeNow() {
-        if (!appTheme.draft) stage.change(() => appTheme.applyNow())
+        if (appTheme.draft) return
+        if (appTheme.onShow()) appTheme.applyNow()
+        else stage.change(() => appTheme.applyNow())
     }
     // Stock and own themes are in the list, read on a worker: apply again once it is there.
     Connections {
@@ -1420,14 +1430,13 @@ Window {
         }
     }
 
-    // A fixed mode with a theme that needs nothing from the desktop: the first frame has it.
     Component.onCompleted: {
         if (Platform.nativeMenuBar) menuBar = macMenuBar.createObject(window)
         showWhereChosen()
         if (updateFlow.startToast === "") updateFlow.firstRun()
         appTheme.migrate()
-        if (appearanceSettings.mode !== "system" && appearanceSettings.theme !== "desktop"
-                && appearanceSettings.themeLight !== "desktop") applyTheme()
+        // The colors of the last run, before the window shows.
+        applyTheme()
         if (mailOpen) startMail()
     }
     onMailOpenChanged: if (mailOpen) startMail()
