@@ -368,8 +368,9 @@ Window {
         // The person kept working at the quit's question: a quit from the system that waits
         // for the answer (macOS) gets it.
         function onQuitCancelled() { Platform.cancelQuit() }
-        // The main window was closed while a compose window or a thread's window stayed: the last of them quits as the
-        // main window would have, and a question about unsent mail shows the window again.
+        // The main window was closed while a compose window or a thread's window stayed: the last of
+        // them quits as the main window would have, and a question about unsent mail shows the
+        // window again.
         function onWindowClosed() { window.secondaryWindowClosed() }
     }
     Connections {
