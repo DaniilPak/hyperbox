@@ -12,8 +12,8 @@ import Hyperbox.Ui
 Window {
     id: win
 
-    // The mail screen: its accounts, reader settings and composer. No reply, draft line or send of
-    // the main window's reader shows here.
+    // The mail screen: its accounts, reader settings and composer. No reply box or draft line
+    // of the main window's reader shows here; a reply on its way shows in both.
     required property AppShell shell
     required property real threadId
     // The mailbox the thread was opened from, for the folder a move takes it from.
@@ -68,7 +68,7 @@ Window {
             readonly property bool narrow: win.width < Theme.readerWidthMin
             readonly property var compose: win.shell.compose
             readonly property var thread: reader.json.length > 0 && reader.shown === win.threadId ? JSON.parse(reader.json) : null
-            readonly property var messages: thread ? thread.messages.filter(m => !compose.holdsDraft(m)) : []
+            readonly property var messages: sent.shownMessages.filter(m => !compose.holdsDraft(m))
             // The newest message that is no draft: what the reply bar answers.
             readonly property var newestSent: messages.filter(m => !m.draft).pop() ?? null
             property string subject: win.shell.rowHeader(win.threadId)?.subject ?? ""
@@ -76,7 +76,16 @@ Window {
             readonly property bool menusOpen: actions.menusOpen || pane.stack.senderOpen || pane.stack.previewer.visible || pane.stack.fileMenu.visible
             readonly property bool keys: thread !== null && !menusOpen
 
+            // The sends cover their copies in this thread too (SendTracker.View).
+            SendTracker.View {
+                id: sent
+                thread: win.threadId
+                messages: root.thread?.messages ?? []
+                reader: reader
+            }
+            Component.onDestruction: compose?.sends?.removeView(sent)
             Component.onCompleted: {
+                compose.sends.addView(sent)
                 pane.stack.imagesFrom = win.shell.messageStack.imagesFrom
                 reader.open(win.threadId)
                 pane.follow()
@@ -143,27 +152,38 @@ Window {
                 messages: root.messages
                 readerPad: root.narrow ? 24 : 40
                 stack.narrowFiles: root.narrow
-                anchor: root.thread ? stack.newestCard : null
+                // A reply that leaves with the page at its end stays in view.
+                property Item launched: null
+                anchor: root.thread ? launched ?? stack.newestCard : null
+                stack.outgoing: root.thread ? root.compose.sends.outgoingFor(win.threadId) : []
+                stack.sends: root.compose.sends
                 // The app's window buttons are in the main window only.
                 toolbar.buttonsRoom: 0
                 stack.menusOpen: actions.menusOpen
 
                 ReplyBar {
+                    // It answers your own message on its way when that is the newest, as the main
+                    // window's bar does, and waits while a reply has not settled.
+                    readonly property var answered: {
+                        const newest = pane.stack.items[pane.stack.items.length - 1]
+                        const own = newest?.kind === "outgoing" ? pane.stack.messageOf(root.compose.sends.replyTarget(win.threadId)) : null
+                        return own ?? root.newestSent
+                    }
                     Layout.fillWidth: true
                     Layout.topMargin: 6
-                    visible: root.newestSent !== null && !root.messages.some(m => m.draft)
+                    visible: answered !== null && !root.messages.some(m => m.draft) && !root.compose.sends.holdsReplyBar(win.threadId)
                     name: {
-                        const m = root.newestSent
+                        const m = answered
                         const to = m?.to?.[0]
                         const who = !m ? "" : m.from !== "You" ? m.from : to ? (to.name || to.email.split("@")[0]) : ""
                         return who.split(" ")[0]
                     }
-                    canReplyAll: root.newestSent?.can_reply_all === true
+                    canReplyAll: answered?.can_reply_all === true
                     replyAllFirst: win.shell.defaultReplyAll
-                    forwardOffline: root.newestSent !== null && pane.stack.forwardBlocked(root.newestSent.id) !== ""
-                    onReplyClicked: root.reply(false, root.newestSent.id)
-                    onReplyAllClicked: root.reply(true, root.newestSent.id)
-                    onForwardClicked: root.answer("forward", root.newestSent.id)
+                    forwardOffline: answered !== null && pane.stack.forwardBlocked(answered.id) !== ""
+                    onReplyClicked: root.reply(false, answered.id)
+                    onReplyAllClicked: root.reply(true, answered.id)
+                    onForwardClicked: root.answer("forward", answered.id)
                 }
             }
             Connections {
@@ -179,6 +199,14 @@ Window {
                 function onMailtoRequested(link) {
                     const fields = root.compose.mailtoFields(link)
                     root.compose.openBeside(root.origin, "new", -1, fields.to, fields)
+                }
+                function onSendRetryRequested(outbox) { root.compose.retrySend(outbox) }
+                function onSendEditRequested(outbox) { root.compose.undo(outbox, root.compose, "card") }
+                function onOutgoingCardAdded(outbox, card) {
+                    const launching = ["submitting", "pending"].includes(root.compose.sends.recordOf(outbox)?.shown)
+                    if (!launching || !pane.flickable.atYEnd) return
+                    pane.launched = card
+                    pane.follow()
                 }
                 function onAccountRequested(account) {
                     win.shell.windowRequested()

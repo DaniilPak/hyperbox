@@ -29,7 +29,7 @@ Item {
     readonly property real target: copyId >= 0 ? copyId : messageId
     // The preview of the send (view::MessageView), and the copy's view once the thread shows it.
     readonly property var view: record?.preview?.view ?? null
-    readonly property var copy: copyId >= 0 && sends ? sends.messages.find(m => m.id === copyId) ?? null : null
+    readonly property var copy: copyId >= 0 && sends ? sends.messageIn(copyId) : null
 
     readonly property Item card: messageCard
     readonly property Item surface: messageCard.background

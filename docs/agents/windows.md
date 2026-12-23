@@ -16,6 +16,6 @@
 
 ## Title bar
 - With "Hide the title bar" on, the app draws the window buttons (`WindowButtons.qml`) at the window's top-right corner, on the line of that header's actions; each header keeps `WindowFrame.buttonsRoom` free. `WindowButtonsApp.qml` prints `under:` for any control under the buttons.
-- `cpp/window_frame.cpp` answers the hit test itself (Qt's own answer has no Snap Layouts): the resize edges, `HTMAXBUTTON` over the QML maximize button, else the client. Windows 11 keeps a press on `HTMAXBUTTON` for itself, so the hit test says client while a button is held. The hook hides Qt's `_q_titlebar` window.
+- `cpp/window_chrome_windows.cpp` answers the hit test itself (Qt's own answer has no Snap Layouts): the resize edges, `HTMAXBUTTON` over the QML maximize button, else the client. Windows 11 keeps a press on `HTMAXBUTTON` for itself, so the hit test says client while a button is held. The hook hides Qt's `_q_titlebar` window.
 - Qt's Alt+Space menu greys Minimize and Maximize unless the QML window's flags name those buttons.
 - A `TapHandler` beside a `DragHandler` in the same item never saw a press: `WindowChrome` reads a double click from the DragHandler's passive grab.

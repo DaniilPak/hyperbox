@@ -813,11 +813,13 @@ Item {
                         onActivated: v => root.appearance.sidebarCounts = v
                     }
                 }
-                // macOS and Windows: the window buttons in the app, or the system's title bar.
+                // The window buttons in the app, or the system's title bar.
                 SettingRow {
                     visible: Platform.contentUnderTitleBar
                     title: qsTr("Hide the title bar")
-                    description: Platform.appWindowButtons
+                    description: Platform.appWindowFrame
+                        ? qsTr("The window buttons sit at the top right. Turn off to show the title bar of your desktop.")
+                        : Platform.appWindowButtons
                         ? qsTr("The window buttons sit at the top right. Turn off to show the Windows title bar.")
                         : qsTr("The window buttons sit at the top of the rail. Turn off to show the macOS title bar.")
                     Switch {
