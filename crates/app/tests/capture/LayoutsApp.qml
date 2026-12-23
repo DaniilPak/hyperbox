@@ -7,7 +7,7 @@ import Hyperbox.Ui
 import "../../../ui/tests/support"
 
 // Captures of the mail window in each layout (Settings › Appearance › Layout) on the real window
-// (Main.qml) in the demo. The out file's name picks the state, the theme, the style, the layout
+// (Main.qml) in the demo, and in full view and with the pane closed. The out file's name picks the state, the theme, the style, the pane
 // and the window size:
 //   hb capture crates/app/tests/capture/LayoutsApp.qml <dir>/thread-dark-classic-full-1280x800.png 1280 800 dark
 // States: list (as the window opens), thread (the fourth row clicked), reply (its reply box open),
@@ -18,7 +18,7 @@ Item {
     readonly property bool busy: true
     readonly property var args: Qt.application.arguments.filter(a => !a.startsWith("-qmljsdebugger="))
     readonly property string out: args[2]
-    readonly property var parts: out.split("/").pop().match(/^(\w+)-(dark|light)-(classic|islands|inverted)-(right|full)-(\d+)x(\d+)\.png$/)
+    readonly property var parts: out.split("/").pop().match(/^(\w+)-(dark|light)-(classic|islands|inverted)-(right|bottom|full|closed|closedbottom)-(\d+)x(\d+)\.png$/)
     readonly property string state: parts[1]
     readonly property var main: mainLoader.item
 
@@ -27,7 +27,7 @@ Item {
         look.setValue("mode", parts[2])
         look.setValue("theme", "hyperbox")
         look.setValue("layout", parts[3])
-        look.setValue("readingPane", parts[4])
+        look.setValue("readingPane", parts[4].endsWith("bottom") ? "bottom" : "right")
         look.sync()
         mainLoader.active = true
     }
@@ -52,6 +52,8 @@ Item {
     }
     function open() {
         const threads = shell.threads
+        shell.fullView = parts[4] === "full"
+        shell.paneOpen = !parts[4].startsWith("closed")
         if (state === "thread" || state === "reply") {
             const row = find(shell.listPane.listView, c => c.model?.threadId === threads.threadId(3) && c.subject !== undefined)
             input.mouseClick(row, row.width / 2, row.height / 2, Qt.LeftButton, Qt.NoModifier, -1)

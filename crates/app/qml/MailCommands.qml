@@ -64,6 +64,7 @@ Item {
             const actions = [{id: "search", label: qsTr("Search"), icon: "search", kbd: Keymap.hint("workspace.search"), run: () => shell.listPane.search.input.forceActiveFocus()}]
                 .concat(select)
                 .concat(shell.folderGroupItems())
+                .concat(shell.paneItems())
                 .concat([{id: "shortcuts", label: qsTr("Keyboard shortcuts"), icon: "keyboard", kbd: Keymap.hint("workspace.shortcuts"), run: () => commands.openShortcuts("palette")}])
             const folders = [{id: "folder:-1:inbox:", label: qsTr("Unified Inbox"), icon: "inbox", run: () => shell.go(-1, "inbox", "")}]
             for (const a of shell.nav.accounts) {

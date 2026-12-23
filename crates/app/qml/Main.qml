@@ -954,6 +954,7 @@ Window {
                 onMailRequested: reason => window.requestWorkspace(false, reason)
                 readingVisible: !window.calendarOpen && window.lookingAtMail && !window.settingsOpen && !window.adding
                 readingPane: appearanceSettings.readingPane
+                onReadingPaneRequested: v => appearanceSettings.readingPane = v
                 density: appearanceSettings.density
                 previews: appearanceSettings.previews
                 accountStyle: appearanceSettings.accountStyle
@@ -1106,6 +1107,7 @@ Window {
                 onThemeEditRequested: (entry, copy) => window.editTheme(entry, copy)
                 onSignatureWindowRequested: (account, tone, address, name) => window.editSignature(account, tone, address, name)
                 onThemeImportRequested: source => themeImport.start(source)
+                onReadingPaneChosen: v => shell.item ? shell.item.chooseLayout(v) : appearanceSettings.readingPane = v
             }
         }
 

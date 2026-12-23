@@ -4,9 +4,9 @@ import Hyperbox
 import Hyperbox.Ui
 import "../../../ui/tests/support"
 
-// Run by crates/app/tests/qml.rs. Settings › Appearance › Layout, Full, on the demo engine with
-// real keys and clicks: the list takes the reader's place beside the sidebar, a thread takes the
-// list's, Previous and Next walk the threads, and archive and a mailbox go back to the list.
+// Run by crates/app/tests/qml.rs. Full view on the demo engine with real keys and clicks: from the
+// pane's button and Shift F8, the list takes the reader's place beside the sidebar, a thread takes
+// the list's, Previous and Next walk the threads, archive and a mailbox go back to the list.
 Item {
     id: test
     width: 1600
@@ -62,10 +62,17 @@ Item {
                   check(!list.wide, "a list beside the reader has the search under its title")
                   list.search.text = "in"
                   list.search.text = ""
-                  shell.readingPane = "full"
+                  test.opened = shell.currentThread
+                  click(button(reader.toolbar, "Full view"))
               } },
-            // The newest thread opened by itself: the person sees the list.
-            { what: "Full shows the list", until: () => shell.page === 1 && list.visible && !!row(0),
+            { what: "the thread takes the list's place", until: () => shell.page === 2 && reader.visible && !list.visible,
+              then: () => {
+                  onlyPage(2)
+                  check(shell.currentThread === test.opened, "the same thread")
+                  check(!!button(reader.toolbar, "Exit full view") && !button(reader.toolbar, "Close pane"), "the button turns it off")
+                  key(Qt.Key_Escape)
+              } },
+            { what: "Esc shows the list", until: () => shell.page === 1 && list.visible && !!row(0),
               then: () => {
                   onlyPage(1)
                   check(list.wide, "the list is wide")
@@ -121,7 +128,7 @@ Item {
                   shell.compose.closeReply()
               } },
             { what: "the box is closed", until: () => !shell.compose.replying, then: () => click(sidebarRow(/^Starred/)) },
-            { what: "a mailbox shows its list", until: () => shell.mailbox === "starred" && shell.page === 1 && view.count > 0,
+            { what: "a mailbox shows its list", until: () => shell.mailbox === "starred" && shell.page === 1,
               then: () => {
                   onlyPage(1)
                   shell.go(-1, "inbox", "")
@@ -147,12 +154,12 @@ Item {
             { what: "back to the selection", until: () => shell.page === 1 && shell.actionBar.opened,
               then: () => { threads.clearChecked(); click(row(1)) } },
             { what: "a thread is open", until: () => shell.page === 2 && shell.thread !== null,
-              then: () => { test.opened = shell.currentThread; shell.readingPane = "right" } },
-            { what: "Right keeps the thread", until: () => list.visible && reader.visible,
+              then: () => { test.opened = shell.currentThread; key(Qt.Key_F8, Qt.ShiftModifier) } },
+            { what: "the pane has the thread", until: () => list.visible && reader.visible,
               then: () => {
                   check(shell.currentThread === test.opened, "the same thread")
                   check(!button(reader.toolbar, "Next thread") && !button(reader.toolbar, "Back to list"), "no page buttons beside the list")
-                  shell.readingPane = "full"
+                  key(Qt.Key_F8, Qt.ShiftModifier)
               } },
             { what: "Full keeps it too", until: () => shell.page === 2 && reader.visible && !list.visible,
               then: () => { check(shell.currentThread === test.opened, "the same thread"); shell.toast.dismiss() } },

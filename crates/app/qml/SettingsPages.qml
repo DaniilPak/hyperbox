@@ -176,6 +176,8 @@ Item {
     signal signatureWindowRequested(real account, int tone, string address, string name)
     // Import from "file" or "clipboard".
     signal themeImportRequested(string source)
+    // The shell shows the new layout with its pane open (Main.qml).
+    signal readingPaneChosen(string value)
 
     function openSection(name) {
         sectionPages[sections.indexOf(name)].scrollTop()
@@ -796,37 +798,6 @@ Item {
                     }
                 }
                 SettingRow {
-                    title: qsTr("Style")
-                    description: qsTr("Islands sets the panes apart. Inverted puts them on a lighter ground.")
-                    Segmented {
-                        id: styleControl
-                        Layout.preferredWidth: Theme.px(240)
-                        label: qsTr("Style")
-                        options: [
-                            { value: "classic", label: qsTr("Classic") },
-                            { value: "islands", label: qsTr("Islands") },
-                            { value: "inverted", label: qsTr("Inverted") }
-                        ]
-                        value: root.appearance.layout
-                        onActivated: v => root.appearance.layout = v
-                    }
-                }
-                SettingRow {
-                    title: qsTr("Layout")
-                    description: qsTr("Right shows a thread beside the list. Full shows it in place of the list.")
-                    Segmented {
-                        id: layoutControl
-                        Layout.preferredWidth: Theme.px(240)
-                        label: qsTr("Layout")
-                        options: [
-                            { value: "right", label: qsTr("Right") },
-                            { value: "full", label: qsTr("Full") }
-                        ]
-                        value: root.appearance.readingPane
-                        onActivated: v => root.appearance.readingPane = v
-                    }
-                }
-                SettingRow {
                     id: sidebarCountsRow
                     readonly property bool unread: root.appearance.sidebarCounts === "unread"
                     title: qsTr("Sidebar counts")
@@ -883,6 +854,57 @@ Item {
                         checked: root.appearance.smoothScrolling
                         onToggled: root.appearance.smoothScrolling = checked
                     }
+                }
+            }
+        }
+        // Where the thread pane sits, and the look of the panes (artboard LayoutSettings).
+        SettingGroup {
+            title: qsTr("Layout")
+            SettingCard {
+                ChoiceCards {
+                    id: layoutControl
+                    Layout.fillWidth: true
+                    Layout.margins: 12
+                    label: qsTr("Layout")
+                    choices: [
+                        { value: "right", label: qsTr("Right"), detail: qsTr("The thread beside the list") },
+                        { value: "bottom", label: qsTr("Bottom"), detail: qsTr("The thread below the list") }
+                    ]
+                    value: root.appearance.readingPane
+                    preview: Component {
+                        LayoutPreview {
+                            property string choice: "right"
+                            readingPane: choice
+                            look: root.appearance.layout
+                        }
+                    }
+                    onActivated: v => root.readingPaneChosen(v)
+                }
+            }
+        }
+        SettingGroup {
+            title: qsTr("Style")
+            SettingCard {
+                ChoiceCards {
+                    id: styleControl
+                    Layout.fillWidth: true
+                    Layout.margins: 12
+                    label: qsTr("Style")
+                    columns: 3
+                    choices: [
+                        { value: "classic", label: qsTr("Classic"), detail: qsTr("Panes with thin lines") },
+                        { value: "islands", label: qsTr("Islands"), detail: qsTr("Panes set apart") },
+                        { value: "inverted", label: qsTr("Inverted"), detail: qsTr("Lighter ground in dark") }
+                    ]
+                    value: root.appearance.layout
+                    preview: Component {
+                        LayoutPreview {
+                            property string choice: "classic"
+                            look: choice
+                            small: true
+                        }
+                    }
+                    onActivated: v => root.appearance.layout = v
                 }
             }
         }

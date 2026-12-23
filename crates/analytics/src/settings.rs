@@ -65,7 +65,7 @@ settings! {
     Theme = "theme": Choice(&["hyperbox", "desktop", "stock", "custom"]),
     ThemeLight = "theme_light": Bool,
     Layout = "layout": Choice(&["classic", "islands", "inverted"]),
-    ReadingPane = "reading_pane": Choice(&["right", "full"]),
+    ReadingPane = "reading_pane": Choice(&["right", "bottom"]),
     Motion = "motion": Choice(&["system", "full", "reduced"]),
     Density = "density": Choice(&["compact", "comfortable"]),
     Previews = "previews": Bool,

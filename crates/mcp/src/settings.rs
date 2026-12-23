@@ -83,9 +83,9 @@ pub const KEYS: &[Key] = &[
         needs: Action::Appearance,
         category: "appearance",
         stored: "readingPane",
-        kind: Kind::Choice(&[("right", "right"), ("full", "full")]),
+        kind: Kind::Choice(&[("right", "right"), ("bottom", "bottom")]),
         default: r#""right""#,
-        about: "Layout: right shows a thread beside the list, full in place of the list.",
+        about: "Layout: right shows a thread beside the list, bottom below it.",
     },
     Key {
         name: "motion",

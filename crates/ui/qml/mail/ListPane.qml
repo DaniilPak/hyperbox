@@ -132,6 +132,20 @@ T.Control {
         const i = rows.indexAt(0, y)
         return i >= 0 ? i : rows.indexAt(0, y + rows.spacing + 1)
     }
+    // The second click of a double click: the first can open the reader, which moves the rows under
+    // the pointer, so the second would open another thread.
+    property point clickedAt
+    property real clickedTime: 0
+    function secondClick(row) {
+        const at = row.mapToItem(null, row.pressX, row.pressY)
+        const now = Date.now()
+        const second = now - clickedTime < Application.styleHints.mouseDoubleClickInterval
+            && Math.abs(at.x - clickedAt.x) < 4 && Math.abs(at.y - clickedAt.y) < 4
+        clickedAt = at
+        clickedTime = second ? 0 : now
+        return second
+    }
+    onVisibleChanged: clickedTime = 0
     // Scrolls back to the first row, eased.
     function scrollToTop() { rowsScroller.scrollToStart() }
     // The rows' ListView, for scrolling from outside: listView.positionViewAtIndex(i, ListView.Contain).
@@ -153,6 +167,17 @@ T.Control {
     property real paneWidth: Theme.listWidth
     // paneWidth within its limits, so a stored value from an older version can never break the layout.
     readonly property real chosenWidth: Math.max(Theme.listWidthMin, Math.min(Theme.listWidthMax, paneWidth))
+    // The reader is below the list: the pane fills its column's width, and the handle on its bottom
+    // border changes its height (`paneHeight`, within `minimumHeight` … `maximumHeight`, which the
+    // screen sets). The edge line then sits at the bottom.
+    property bool readerBelow: false
+    readonly property int defaultHeight: 330
+    property real paneHeight: defaultHeight
+    // The header, the footer and 4 rows.
+    readonly property real minimumHeight: Math.ceil(implicitContentHeight - rows.implicitHeight
+        + rows.topMargin + 4 * (_rowDensity === "comfortable" ? Theme.rowComfortable : Theme.rowCompact) + 3 * rows.spacing)
+    property real maximumHeight: Number.POSITIVE_INFINITY
+    readonly property real chosenHeight: Math.max(minimumHeight, Math.min(maximumHeight, paneHeight))
     // A short caption after the title, such as "6 results" (the design's `meta` slot).
     property string meta
     // The quiet count after the title ("1 unread"); hidden when empty. `meta` takes its place.
@@ -216,7 +241,9 @@ T.Control {
     // The resize handle reaches 4 px over the reader: draw the list above it.
     z: resizable ? 1 : 0
     padding: 0
-    rightPadding: island ? 0 : 1 // .hb-listpane: border-right 1px
+    // .hb-listpane: border-right 1px; with the reader below, border-bottom.
+    rightPadding: island || readerBelow ? 0 : 1
+    bottomPadding: !island && readerBelow ? 1 : 0
     Accessible.role: Accessible.Pane
     Accessible.name: title
 
@@ -224,9 +251,13 @@ T.Control {
         color: root.ground
         radius: root.island ? Theme.radiusMd : 0
         Separator {
-            visible: !root.island
+            visible: !root.island && !root.readerBelow
             vertical: true
             anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
+        }
+        Separator {
+            visible: !root.island && root.readerBelow
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         }
     }
 
@@ -234,13 +265,26 @@ T.Control {
     // above the content so the list never takes its clicks.
     PaneResizer {
         z: 2
-        visible: root.resizable
+        visible: root.resizable && !root.readerBelow
         value: root.chosenWidth
         shownValue: root.width
         from: Theme.listWidthMin
         to: Theme.listWidthMax
         defaultValue: Theme.listWidth
         onMoved: v => root.paneWidth = v
+    }
+    PaneResizer {
+        objectName: "listHeightResizer"
+        z: 2
+        horizontal: true
+        visible: root.resizable && root.readerBelow
+        value: root.chosenHeight
+        shownValue: root.height
+        from: root.minimumHeight
+        to: root.maximumHeight
+        defaultValue: root.defaultHeight
+        widthText: qsTr("List height %1 pixels")
+        onMoved: v => root.paneHeight = v
     }
 
     contentItem: ColumnLayout {
@@ -1044,11 +1088,13 @@ T.Control {
                         return
                     }
                     if (root.plainRows) {
+                        if (root.secondClick(threadRow)) return
                         ListView.view.currentIndex = index
                         ListView.view.forceActiveFocus()
                         root.rowActivated(index)
                         return
                     }
+                    if (root.secondClick(threadRow)) return
                     const previousIndex = ListView.view.currentIndex
                     ListView.view.currentIndex = index
                     ListView.view.forceActiveFocus()

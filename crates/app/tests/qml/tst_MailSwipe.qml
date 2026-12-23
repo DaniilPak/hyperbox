@@ -7,7 +7,7 @@ import "../../../ui/tests/support"
 // (WheelInput): on a wide window a swipe walks the history with a BackChevron that arms at
 // gesture-commit and runs the history step on release; a short slow one does nothing; with no
 // history that way the chevron never arms. On a compact window a swipe on the thread page goes
-// back to the list; a short slow one keeps the thread.
+// back to the list; a short slow one keeps the thread. Full view swipes the same on a wide window.
 Item {
     id: test
     readonly property bool busy: driver.busy
@@ -122,6 +122,19 @@ Item {
             { what: "the Back button goes to the list", until: () => shell.page === 1, then: () => {
                 shell.width = 1280
             } },
+            { what: "the wide window has both panes", until: () => !shell.paged && !!row("Your weekly digest"), then: () => {
+                click(row("Your weekly digest"))
+                shell.toggleFullView()
+            } },
+            { what: "full view shows the thread", until: () => shell.page === 2 && shell.fullView && !stills().visible, then: () => {
+                begin()
+                moves(4, countFor(0.5))
+                end(200)
+            } },
+            { what: "a swipe goes back to the list in full view", until: () => shell.page === 1 && !stills().visible, then: () => {
+                check(shell.fullView && shell.listPane.visible && !shell.readerPane.visible, "the list has the window")
+                shell.toggleFullView()
+            } }
         ]
     }
 }
