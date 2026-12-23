@@ -62,6 +62,7 @@ Item {
                   check(!buttons.visible && WindowFrame.buttonsRoom === 0, "the desktop draws the title bar here: no buttons, no room")
                   chrome.active = true
                   chrome.appButtons = true
+                  buttons.ghost = false
               } },
             { what: "the buttons show, and the reader keeps their room",
               until: () => buttons.visible && settled(300),
@@ -77,6 +78,12 @@ Item {
                   const maximize = button(qsTr("Maximize"))
                   const at = maximize.mapToItem(main.contentItem, 0, 0)
                   check(area.x === at.x && area.y === at.y && area.width === maximize.width, "Windows learns where the maximize button is")
+                  // Windows only: Linux has ghost buttons, never the red.
+                  const close = button(qsTr("Close"))
+                  check(close.red, "close is red on Windows")
+                  buttons.ghost = true
+                  check(!close.red && WindowFrame.buttonsRoom === buttons.room && buttons.room < 3 * 46, "ghost buttons take less room, with no red")
+                  buttons.ghost = false
                   click(maximize)
               } },
             { what: "Maximize maximizes the window",

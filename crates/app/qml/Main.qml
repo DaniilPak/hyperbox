@@ -1229,7 +1229,7 @@ Window {
         active: chrome.active && Platform.appWindowFrame
         radius: window.cornerRadius
     }
-    Binding { target: WindowFrame; property: "buttonsRoom"; value: windowButtons.visible ? windowButtons.buttonWidth * 3 : 0 }
+    Binding { target: WindowFrame; property: "buttonsRoom"; value: windowButtons.visible ? windowButtons.room : 0 }
 
     // The one entry for every explicit quit: Ctrl Q, the app menu's Quit (macOS), the tray's
     // or the menu bar item's Quit, the Dock menu's Quit and a quit from the system (Tray's
