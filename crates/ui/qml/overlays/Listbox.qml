@@ -135,7 +135,6 @@ T.Popup {
             DelegateChoice { roleValue: "part"; delegate: partRow }
         }
         Keys.onPressed: event => {
-            if (control.items[list.currentIndex]?.row === "part") return
             const last = control.items.length - 1
             switch (event.key) {
             case Qt.Key_Down: control.go(control.step(list.currentIndex, 1)); break
@@ -186,7 +185,10 @@ T.Popup {
             failed: modelData.failed ?? false
             actionIcon: modelData.action?.icon ?? ""
             actionText: modelData.action?.text ?? ""
-            onActionClicked: control.acted(modelData.value)
+            onActionClicked: {
+                control.go(index)
+                control.acted(modelData.value)
+            }
             current: index === ListView.view.currentIndex
             showCheck: control.value !== undefined
             checked: control.value !== undefined && modelData.value === control.value
@@ -210,6 +212,8 @@ T.Popup {
             required property var modelData
             width: ListView.view.width
             sourceComponent: modelData.part
+            // A key that its field did not take is not for the list.
+            Keys.onPressed: event => event.accepted = true
         }
     }
 

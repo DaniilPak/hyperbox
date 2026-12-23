@@ -567,7 +567,7 @@ impl Service {
 
     /// The person wants their first alias: the Account has it at once, and mail from it waits in
     /// the Outbox until the inbox is checked and the service made it.
-    pub(crate) async fn begin_alias(&self, id: AccountId, note: &str) -> Answer<()> {
+    pub(crate) async fn begin_alias(&self, id: AccountId, note: &str) -> Answer<String> {
         self.suggest_alias(id, false).await?;
         let view = self.aliases.snapshot.borrow().accounts.get(&id.0).cloned();
         let next = view.and_then(|v| v.next).ok_or(Failure::Busy(None))?;
@@ -589,10 +589,10 @@ impl Service {
         .await?;
         self.aliases.show(id, |v| {
             v.next = None;
-            v.address = next.address;
+            v.address = next.address.clone();
         });
         self.run_setup(id);
-        Ok(())
+        Ok(next.address)
     }
 
     /// "Use my real address": the planned alias goes, and the check with it.

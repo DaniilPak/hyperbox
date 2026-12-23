@@ -50,11 +50,23 @@ ColumnLayout {
     // An alias made or renamed in the list is the choice: the list is done.
     onAddressChanged: if (select.list?.visible) select.list.close()
 
-    readonly property var options: {
+    // What the list draws, as text: the accounts and the offer come again with each sync and each
+    // step of a name in progress, and the rows must not be made again for that (the name field is
+    // one of them).
+    readonly property string drawn: {
         const o = root.offer
-        const real = root.senders.filter(s => !s.hosted)
+        return JSON.stringify({
+            senders: root.senders.map(s => ({ name: s.name, address: s.address, tone: s.tone, hosted: s.hosted
+                ? { note: s.hosted.note, enabled: s.hosted.enabled, used: s.hosted.used, pending: s.hosted.pending } : null })),
+            offer: o ? { ready: o.ready, reply: o.reply, person: o.person, real: o.real, known: o.known, busy: o.busy, error: o.error,
+                next: root.editing === "new" ? null : o.next } : null
+        })
+    }
+    readonly property var options: {
+        const { senders, offer: o } = JSON.parse(root.drawn)
+        const real = senders.filter(s => !s.hosted)
             .map(s => ({ value: s.address, label: s.name || s.address, hint: s.name ? s.address : "", account: s.tone }))
-        const aliases = root.senders.filter(s => s.hosted && (s.hosted.enabled || s.address === root.address))
+        const aliases = senders.filter(s => s.hosted && (s.hosted.enabled || s.address === root.address))
         const rows = aliases.length ? [{ heading: qsTr("Your real addresses") }].concat(real) : real
         if (aliases.length) rows.push({ separator: true }, { heading: qsTr("Aliases that hide your address") })
         for (const s of aliases) {

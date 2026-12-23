@@ -53,11 +53,11 @@ T.Popup {
     function begin() {
         stage = "asked"
         const id = account.id
-        calls.run("begin", { account: id, note: person }, error => {
+        calls.run("begin", { account: id, note: person }, (error, alias) => {
             if (account.id !== id) return
             if (error !== "") return stage = error
             planned = true
-            root.began(view.address)
+            root.began(alias.address)
         })
     }
     function finish() {

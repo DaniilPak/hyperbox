@@ -110,7 +110,10 @@ Item {
               } },
             { what: "Enter makes the typed name", until: () => test.asked.includes("make:abcd9"), then: () => test.offer({ nameError: "taken" }) },
             { what: "the service can refuse it", until: () => editor()?.field.error === "Someone else has this name.",
-              then: () => click(editor().another) },
+              then: () => {
+                  check(editor().field.text === "abcd9" && editor().field.input.activeFocus, "what the person typed stays: " + editor().field.text)
+                  click(editor().another)
+              } },
             { what: "another name is one click", until: () => test.asked.includes("another:"),
               then: () => test.offer({ nameError: "", next: { name: "brave.lynx17", address: "brave.lynx17@alias.example" } }) },
             { what: "the field takes it", until: () => editor()?.field.text === "brave.lynx17", then: () => key(Qt.Key_Escape) },

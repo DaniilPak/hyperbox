@@ -30,7 +30,8 @@ pub mod qobject {
         fn use_demo(self: &Aliases, state: &QString);
 
         /// `error`: empty, or offline, server, key, taken, reserved, short, characters, used,
-        /// full, many or address. `json`: the alias `{ id, address }`, when the call gives one.
+        /// full, many or address. `json`: the alias `{ id, address }`, when the call gives one; the planned one has only
+        /// its address.
         #[qsignal]
         fn answered(self: Pin<&mut Aliases>, request: QString, error: QString, json: QString);
     }
@@ -120,7 +121,10 @@ async fn dispatch(op: &str, args: &Value) -> Answer<Value> {
             .await
             .map(done),
         "refresh" => s.refresh_aliases(account).await.map(done),
-        "begin" => s.begin_alias(account, text("note")).await.map(done),
+        "begin" => {
+            let address = s.begin_alias(account, text("note")).await;
+            address.map(|address| json!({ "address": address }))
+        }
         "retry" => {
             s.run_setup(account);
             Ok(Value::Null)
