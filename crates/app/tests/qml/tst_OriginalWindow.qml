@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtTest
 import Hyperbox
@@ -6,7 +7,8 @@ import "../../../ui/tests/support"
 
 // Run by crates/app/tests/qml.rs. View original, with real clicks and keys. The message's menu, its
 // details and Ctrl U open one window per message. Source: find with its steps, a match that is out
-// of view, a selection that is copied, a fold that opens, the wrap switch. Parts: the tree opens
+// of view, a selection that is copied, a fold that opens, the wrap switch,
+// a save and a save that fails. Parts: the tree opens
 // and closes, a part shows its facts and its text decoded and as sent, Show in source goes to it,
 // Preview opens a file. Authentication and Delivery path: Show in source; a message whose checks
 // fail can go to Spam. Esc closes the find, then the window.
@@ -24,6 +26,7 @@ Item {
     property real message: -1
     property real falseThread: -1
     property int closed: 0
+    readonly property string folder: StandardPaths.writableLocation(StandardPaths.TempLocation)
     property int before: 0
 
     TestEvent { id: input }
@@ -134,6 +137,14 @@ Item {
             } },
             { what: "Copy source says so", until: () => frame.toast.visible && frame.toast.message === "Source copied", then: () => {
                 check(clipboard.read().split("\n").length > 1500, "all of it is on the clipboard")
+                frame.message.save(test.folder + "/hyperbox-tst-original.eml")
+            } },
+            { what: "a save says so", until: () => frame.toast.message === "Saved hyperbox-tst-original.eml", then: () => {
+                check(frame.toast.action === "Show in folder", "with its folder")
+                frame.message.savePart(99, test.folder + "/hyperbox-tst-part.txt")
+            } },
+            { what: "a part that is not there is an error", until: () => frame.toast.tone === "error", then: () => {
+                check(frame.toast.message.includes("hyperbox-tst-part.txt"), frame.toast.message)
                 click(tab("Parts"))
             } },
             { what: "the parts", until: () => parts?.part && named(parts, "partText").lines.rowCount() > 0, then: () => {

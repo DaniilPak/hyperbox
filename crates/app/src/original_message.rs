@@ -244,12 +244,14 @@ impl qobject::OriginalMessage {
             .unwrap_or_default();
         self.work(
             move |o| {
-                let bytes = bytes(o).unwrap_or_default();
-                std::fs::write(&path, bytes)
-                    .map_err(|e| {
-                        attachment_files::error_text(&Error::Storage(e.to_string()), &name)
-                    })
-                    .map(|()| name)
+                let written = match bytes(o) {
+                    Some(bytes) => std::fs::write(&path, bytes).map_err(|e| e.to_string()),
+                    None => Err("the message has no such part".to_owned()),
+                };
+                match written {
+                    Ok(()) => Ok(name),
+                    Err(e) => Err(attachment_files::error_text(&Error::Storage(e), &name)),
+                }
             },
             move |this, result| match result {
                 Ok(name) => this.saved(QString::from(&name), url),

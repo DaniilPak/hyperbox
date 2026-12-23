@@ -52,7 +52,7 @@ pub fn html(
     let text = original.text(line);
     let mut out = String::with_capacity(text.len() * 2);
     let mut at = 0;
-    let mut piece = |out: &mut String, range: Range<usize>, class: Class| {
+    let piece = |out: &mut String, range: Range<usize>, class: Class| {
         let mut from = range.start;
         // The matches cut the piece: their colors win.
         for m in found
