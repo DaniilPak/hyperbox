@@ -96,20 +96,29 @@ pub struct OriginalMessageRust {
 }
 
 /// The messages that a window shows, for `SourceLines`: the window owns them.
-static OPEN: Mutex<(i32, Vec<(i32, Weak<Original>)>)> = Mutex::new((0, Vec::new()));
+static OPEN: Mutex<Open> = Mutex::new(Open {
+    last: 0,
+    messages: Vec::new(),
+});
+
+struct Open {
+    last: i32,
+    /// By the key it was given.
+    messages: Vec<(i32, Weak<Original>)>,
+}
 
 fn share(original: &Arc<Original>) -> i32 {
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.1.retain(|(_, o)| o.strong_count() > 0);
-    open.0 += 1;
-    let key = open.0;
-    open.1.push((key, Arc::downgrade(original)));
+    open.messages.retain(|(_, o)| o.strong_count() > 0);
+    open.last += 1;
+    let key = open.last;
+    open.messages.push((key, Arc::downgrade(original)));
     key
 }
 
 pub(crate) fn shared(key: i32) -> Option<Arc<Original>> {
     let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    (open.1.iter())
+    (open.messages.iter())
         .find(|(k, _)| *k == key)
         .and_then(|(_, o)| o.upgrade())
 }
