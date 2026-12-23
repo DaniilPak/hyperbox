@@ -110,11 +110,7 @@ impl MailSource for Server {
         let answer = self.ask("folders").map(|()| self.folders.clone());
         Box::pin(async { answer })
     }
-    fn sync<'a>(
-        &'a self,
-        _: Option<&'a SyncCursor>,
-        _: usize,
-    ) -> BoxFuture<'a, Result<Changes>> {
+    fn sync<'a>(&'a self, _: Option<&'a SyncCursor>, _: usize) -> BoxFuture<'a, Result<Changes>> {
         unreachable!()
     }
     fn folder_page<'a>(
@@ -274,7 +270,9 @@ fn an_export_holds_every_message_once_with_its_folders() {
     let here = here();
     let server = full_server();
     here.service.block_on(async {
-        let mut export = here.export(here.wanted(&[Part::Accounts, Part::Mail])).await;
+        let mut export = here
+            .export(here.wanted(&[Part::Accounts, Part::Mail]))
+            .await;
         let made = export
             .run(&here.service, &source(&server), &|_| {}, &Stop::default())
             .await
@@ -377,9 +375,13 @@ fn waiting(dir: &Path, server: &Server) -> Arc<Mutex<Store>> {
     let mut store = Store::open(&dir.join("restore")).unwrap();
     let remap = Remap::from([(9, AccountId(1))]);
     let (mail, none) = (HashSet::from([9]), HashSet::new());
-    store.take(&archive, &remap, &mail, &none, &|| true).unwrap();
+    store
+        .take(&archive, &remap, &mail, &none, &|| true)
+        .unwrap();
     // The same file twice waits once.
-    store.take(&archive, &remap, &mail, &none, &|| true).unwrap();
+    store
+        .take(&archive, &remap, &mail, &none, &|| true)
+        .unwrap();
     assert_eq!(store.waiting().unwrap()[&1].0, 5);
     Arc::new(Mutex::new(store))
 }
@@ -444,7 +446,9 @@ async fn an_append_with_a_lost_answer_and_a_restart_make_no_second_copy() {
     assert_eq!(server.subjects().len(), 1);
     drop(store);
     server.goes_away_after("append", 2);
-    let store = Arc::new(Mutex::new(Store::open(&dir.path().join("restore")).unwrap()));
+    let store = Arc::new(Mutex::new(
+        Store::open(&dir.path().join("restore")).unwrap(),
+    ));
     assert!(!pass(&Restore::new(), &store, &server).await);
     server.is_back();
     assert!(pass(&Restore::new(), &store, &server).await);
@@ -469,7 +473,11 @@ fn a_message_goes_to_one_folder() {
     assert_eq!(to(&[place("Gone", None)], false), some("Archive", false));
     assert_eq!(to(&[], true), some(GMAIL_ARCHIVE_VIEW, false));
     let draft = [place("Drafts", Some(FolderRole::Drafts))];
-    assert_eq!(to(&draft, true), None, "the Gmail API takes no copy of a draft");
+    assert_eq!(
+        to(&draft, true),
+        None,
+        "the Gmail API takes no copy of a draft"
+    );
 }
 
 #[test]

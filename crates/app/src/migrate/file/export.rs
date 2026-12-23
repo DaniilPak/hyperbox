@@ -112,9 +112,8 @@ impl Export {
             Vec::new()
         };
         // Mail and events name their account, so its row goes in with them too.
-        let named = |id: AccountId| {
-            has(Part::Accounts) || has(Part::Events) || wanted.mail.contains(&id)
-        };
+        let named =
+            |id: AccountId| has(Part::Accounts) || has(Part::Events) || wanted.mail.contains(&id);
         let rows: Vec<_> = (all.iter().filter(|a| named(a.id)))
             .map(|a| accounts::row(a, with_sign_ins))
             .collect();
@@ -253,7 +252,11 @@ impl Export {
                 .await?;
             let mut items: Vec<Item> = (seen.into_values())
                 .map(|m| Item {
-                    folders: m.folders.iter().filter_map(|f| keys.get(f).copied()).collect(),
+                    folders: m
+                        .folders
+                        .iter()
+                        .filter_map(|f| keys.get(f).copied())
+                        .collect(),
                     remote: m.remote,
                     flags: m.flags,
                     date: m.date,
@@ -404,9 +407,10 @@ impl Export {
                                 .filter_map(|uid| {
                                     let copy = ObjectCopy::Local;
                                     // An event that does not read stays out alone.
-                                    let object =
-                                        hyperbox_sync::calendar::object(store, calendar, &uid, copy)
-                                            .ok()?;
+                                    let object = hyperbox_sync::calendar::object(
+                                        store, calendar, &uid, copy,
+                                    )
+                                    .ok()?;
                                     let ics = hyperbox_sync::calendar::to_ics(&object).ok()??;
                                     Some(EventRow {
                                         account: account.0,

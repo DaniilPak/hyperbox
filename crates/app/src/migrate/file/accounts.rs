@@ -71,9 +71,10 @@ fn local_facts(facts: &mut Value, sign_ins: bool) {
 /// as one it also sends from, in any case.
 pub fn here<'a>(row: &AccountRow, accounts: &'a [Account]) -> Option<&'a Account> {
     let same = |email: &str| email.trim().eq_ignore_ascii_case(row.address.trim());
-    accounts.iter().find(|a| same(&a.address)).or_else(|| {
-        (accounts.iter()).find(|a| a.identities.iter().any(|i| same(&i.address.email)))
-    })
+    accounts
+        .iter()
+        .find(|a| same(&a.address))
+        .or_else(|| (accounts.iter()).find(|a| a.identities.iter().any(|i| same(&i.address.email))))
 }
 
 /// The row can become an account: its address is one.
@@ -122,8 +123,7 @@ pub fn made(row: &AccountRow, others: &[Account], tone: u8, sign_ins: bool) -> A
         );
     }
     let icon = (row.icon.as_ref()).and_then(|icon| icon["name"].as_str());
-    if let Some(settings) =
-        icon.and_then(|name| account_icons::with_icon(&account.settings, name))
+    if let Some(settings) = icon.and_then(|name| account_icons::with_icon(&account.settings, name))
     {
         account.settings = settings;
     }
@@ -186,7 +186,9 @@ pub fn same_service(account: &Account, row: &AccountRow) -> bool {
 
 /// The keyring's kind with this name, for a secret of an account.
 pub fn secret_kind(name: &str) -> Option<SecretKind> {
-    SecretKind::OF_ACCOUNT.into_iter().find(|k| k.name() == name)
+    SecretKind::OF_ACCOUNT
+        .into_iter()
+        .find(|k| k.name() == name)
 }
 
 #[cfg(test)]
@@ -262,7 +264,12 @@ mod tests {
     #[test]
     fn a_new_account_takes_no_name_and_color_of_another_one() {
         let others = [account(4, "other@example.com")];
-        let made = made(&row(&account(1, "ana@example.com"), false), &others, 7, false);
+        let made = made(
+            &row(&account(1, "ana@example.com"), false),
+            &others,
+            7,
+            false,
+        );
         assert_eq!((made.name.as_str(), made.tone), ("ana@example.com", 7));
     }
 

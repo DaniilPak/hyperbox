@@ -108,7 +108,9 @@ impl Opened {
         let archive = self.archive.lock().unwrap();
         let has = |part| archive.about().parts.contains(&part);
         let usable = || self.rows.iter().filter(|r| accounts::usable(r));
-        let known = usable().filter(|r| accounts::here(r, here).is_some()).count();
+        let known = usable()
+            .filter(|r| accounts::here(r, here).is_some())
+            .count();
         let (mut mail, mut events) = (0, 0);
         for row in self.rows.iter() {
             mail += archive.mail_size(row.key)?.0;
@@ -149,7 +151,11 @@ pub async fn apply(
         blocking(move || check_room(&archive.lock().unwrap(), &rows, &path)).await?;
     }
     let none = Vec::new();
-    let sign_ins = if take.sign_ins { &*opened.sign_ins } else { &none };
+    let sign_ins = if take.sign_ins {
+        &*opened.sign_ins
+    } else {
+        &none
+    };
     let mut remap = Remap::new();
     let total = opened.rows.len() as u64;
     for (at, row) in opened.rows.iter().enumerate() {
@@ -171,9 +177,8 @@ pub async fn apply(
                         done.name = service.account(id).map_or_else(String::new, |a| a.name);
                     }
                     done.added += 1;
-                    let signed_in = (sign_ins.iter()).any(|s| {
-                        s.holder == hyperbox_migrate::file::Holder::Account(row.key)
-                    });
+                    let signed_in = (sign_ins.iter())
+                        .any(|s| s.holder == hyperbox_migrate::file::Holder::Account(row.key));
                     done.ask_sign_in += usize::from(!signed_in);
                 }
             }

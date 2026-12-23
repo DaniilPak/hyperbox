@@ -76,9 +76,11 @@ pub fn wait_after(error: &Error, tried: u32) -> Option<Duration> {
     let longer = WAIT * (1 << (tried.max(1) - 1).min(6));
     match error {
         Error::Offline(_) => Some(longer),
-        Error::Server { retry_after, .. } => {
-            Some(retry_after.map_or(longer, Duration::from_secs).min(LONGEST_WAIT))
-        }
+        Error::Server { retry_after, .. } => Some(
+            retry_after
+                .map_or(longer, Duration::from_secs)
+                .min(LONGEST_WAIT),
+        ),
         _ => None,
     }
 }
@@ -126,7 +128,14 @@ pub async fn read_folder(
 
 fn listed(change: Change) -> Option<Listed> {
     let (remote, folders, flags, received, raw, size) = match change {
-        Change::Summary(m) => (m.remote_id, m.folders, m.flags, m.received, m.headers, m.size),
+        Change::Summary(m) => (
+            m.remote_id,
+            m.folders,
+            m.flags,
+            m.received,
+            m.headers,
+            m.size,
+        ),
         Change::New(m) => {
             let size = m.raw.len() as u64;
             (m.remote_id, m.folders, m.flags, m.received, m.raw, size)

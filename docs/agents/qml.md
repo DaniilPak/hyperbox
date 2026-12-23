@@ -27,6 +27,8 @@ Each lesson cost an agent time once. The rule comes first, then the reason.
 - A Popup is not an Item. A property that can hold a sheet or a dialog is a `QtObject`, not `Item`.
 - In a Popup, `parent` is the window's overlay, so `anchor: parent` in a Popover places it off the screen. Anchor a Popover to the control that opens it.
 - A signal or property cannot be named `left`, `right`, `top` or `bottom` on an Item: the anchor lines have these names.
+- A handler or binding in an object (`foo: () => foo.all()`) finds the object's own property `foo` before the file's id `foo`. Give the property another name than the id it takes.
+- `onSomethingChanged` can run before the bindings that read `something`. React to the property you need (`onImportOfferedChanged`), not to its source.
 
 ## Making parts and keeping them
 - A Popup (ToolTip, Menu, Drawer) makes its `contentItem` and `background` when the popup is made, not when it opens. A part that every control holds goes in a Loader with `active: control.visible`; a costly hidden part is made only while visible.
@@ -41,6 +43,7 @@ Each lesson cost an agent time once. The rule comes first, then the reason.
 - Never bind a ListView's `section.property` to state that changes with the mailbox: Qt 6.12 walks freed rows and crashes. `ListPane` keeps `"group"`, and the model gives every row an empty group when the view has none.
 - Lists set `reuseItems: true`. Text is `Text.NativeRendering` (through `Label`); `CurveRendering` costs 4 to 6 ms per frame in moving lists.
 - The kit `Select` makes its list on the first open: `select.list` is null until then.
+- A Repeater whose array model is computed again on each choice makes all its rows again: the clicked box loses its focus, and the next click lands on an unplaced row. Give it a model that does not change with the choice (the keys), and let the row look up the rest.
 
 ## Animations
 - An animation in a hidden part still runs and makes the render loop sync on every vsync (the app idled at 24% CPU). Every animation's `running` includes the part's `visible` (as `Spinner` and `ProgressLine` do). Count running animations through each object's `data` (`tst_SkeletonHidden`).

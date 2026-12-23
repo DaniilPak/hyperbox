@@ -205,7 +205,9 @@ impl Store {
 
     fn events(&self, account: AccountId) -> rusqlite::Result<Vec<(i64, EventRow)>> {
         self.conn
-            .prepare("SELECT id, calendar, main, uid, ics FROM events WHERE account = ?1 ORDER BY id")?
+            .prepare(
+                "SELECT id, calendar, main, uid, ics FROM events WHERE account = ?1 ORDER BY id",
+            )?
             .query_map([account.0], |r| {
                 Ok((
                     r.get(0)?,
@@ -433,8 +435,7 @@ impl Restore {
         }
         let (Some(source), Some(config)) = (source, &account.calendar) else {
             // The account has no calendar here.
-            self.status
-                .send_modify(|s| s.refused += rows.len() as u64);
+            self.status.send_modify(|s| s.refused += rows.len() as u64);
             return Ok(with(store, move |s| s.forget(id, Table::Events)).await?);
         };
         self.phase("events", account, rows.len() as u64);
@@ -564,11 +565,7 @@ pub fn takes_mail(account: &Account) -> bool {
 
 /// The folder here for a message that was in `places`, and whether it is a draft there: one
 /// folder, so that no server keeps two copies. `None`: no folder takes it.
-pub fn target(
-    folders: &[RemoteFolder],
-    places: &[Place],
-    labels: bool,
-) -> Option<(String, bool)> {
+pub fn target(folders: &[RemoteFolder], places: &[Place], labels: bool) -> Option<(String, bool)> {
     use FolderRole::*;
     let role = |role| (folders.iter()).find(|f| f.role == Some(role));
     let was_in = |role| places.iter().any(|p| p.role == Some(role));

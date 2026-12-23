@@ -138,7 +138,10 @@ impl Default for HyperboxFileRust {
             export_state: "{}".into(),
             import_state: "{}".into(),
             restore_state: "{}".into(),
-            setting_keys: json!(KEYS.iter().map(|k| k.0).collect::<Vec<_>>()).to_string().as_str().into(),
+            setting_keys: json!(KEYS.iter().map(|k| k.0).collect::<Vec<_>>())
+                .to_string()
+                .as_str()
+                .into(),
             export: 0,
             import: 0,
             stop_export: Stop::default(),
@@ -184,7 +187,10 @@ impl Choice {
 /// `file` with the extension of a Hyperbox file. A dialog asked before it replaces a file, but
 /// not for the name with the extension: that one never replaces another file.
 fn named(file: &Path) -> PathBuf {
-    let has = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION));
+    let has = |p: &Path| {
+        p.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
+    };
     if has(file) {
         return file.to_owned();
     }
@@ -546,7 +552,11 @@ mod tests {
     fn progress_comes_a_few_times_a_second_and_at_each_change() {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let to = seen.clone();
-        let tell = reporter(move |v| to.lock().unwrap().push((v["phase"].clone(), v["done"].clone())));
+        let tell = reporter(move |v| {
+            to.lock()
+                .unwrap()
+                .push((v["phase"].clone(), v["done"].clone()))
+        });
         for done in 0..=100 {
             tell(Progress::new("mail", "Work", done, 100));
         }

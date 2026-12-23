@@ -201,9 +201,8 @@ fn valid(kind: Kind, value: &Value) -> Option<Value> {
         Text => line(value),
         Theme => line(value).filter(|v| {
             let id = v.as_str().unwrap_or_default();
-            let name = |n: &str| {
-                !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-            };
+            let name =
+                |n: &str| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
             ["", "hyperbox", "desktop"].contains(&id)
                 || id.strip_prefix("stock:").is_some_and(name)
                 || id.strip_prefix("custom:").is_some_and(name)
@@ -341,11 +340,7 @@ fn join_snippets(old: Option<&Value>, new: &Value) -> Value {
 }
 
 /// The entries here, and the ones of the file under their key here. An entry here stays.
-fn join_objects(
-    old: Option<&Value>,
-    new: &Value,
-    key: impl Fn(&str) -> Option<String>,
-) -> Value {
+fn join_objects(old: Option<&Value>, new: &Value, key: impl Fn(&str) -> Option<String>) -> Value {
     let mut all = old.and_then(object).unwrap_or_default();
     for (name, value) in object(new).unwrap_or_default() {
         if let Some(name) = key(&name) {
@@ -440,7 +435,10 @@ mod tests {
     #[test]
     fn one_value_is_replaced_and_the_same_value_is_no_change() {
         let mode = "appearance/mode";
-        assert_eq!(join(mode, json!("dark"), json!("light")), Some(json!("light")));
+        assert_eq!(
+            join(mode, json!("dark"), json!("light")),
+            Some(json!("light"))
+        );
         assert_eq!(join(mode, json!("light"), json!("light")), None);
     }
 
@@ -467,13 +465,17 @@ mod tests {
         let bad = json!([{"name": "x", "html": "<script>1</script><img src=https://t.example.com/p.png onerror=x><b>Hi</b>"}]);
         let made = join("compose/snippets", json!("[]"), json!(bad.to_string())).unwrap();
         let text = made.as_str().unwrap();
-        assert!(!text.contains("script") && !text.contains("onerror"), "{text}");
+        assert!(
+            !text.contains("script") && !text.contains("onerror"),
+            "{text}"
+        );
         assert!(text.contains("Hi"));
     }
 
     #[test]
     fn account_settings_go_to_the_account_here_and_never_over_its_own() {
-        let file = json!(r#"{"[3,\"ana@example.com\"]":"nothing","[9,\"gone@example.com\"]":"all"}"#);
+        let file =
+            json!(r#"{"[3,\"ana@example.com\"]":"nothing","[9,\"gone@example.com\"]":"all"}"#);
         let name = "notifications/accountScopes";
         let key = account_key(7, "ana@example.com");
         let want = json!(json!({ &key: "nothing" }).to_string());

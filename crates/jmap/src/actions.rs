@@ -81,8 +81,7 @@ pub(crate) async fn append(api: &Api, folder: &str, raw: &[u8], flags: Flags) ->
             keywords.insert(keyword.into(), Value::Bool(true));
         }
     }
-    let mut email =
-        json!({ "blobId": blob, "mailboxIds": { folder: true }, "keywords": keywords });
+    let mut email = json!({ "blobId": blob, "mailboxIds": { folder: true }, "keywords": keywords });
     // Without it the server takes the time of the import, and old mail looks new.
     let date = hyperbox_mime::headers::date(raw).and_then(|at| Timestamp::from_second(at).ok());
     if let Some(date) = date {

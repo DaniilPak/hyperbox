@@ -254,7 +254,6 @@ Rectangle {
     // Opened for the other mail apps (Settings › Import and export): their accounts show first, and
     // Back closes the page.
     property bool fromApps: false
-    onMailAppsChanged: if (fromApps && step === "welcome" && importOffered) chooseImports()
     // The other apps by name (two Thunderbird profiles are one app).
     readonly property var importAppNames: (mailApps ?? []).map(a => a.name).filter((name, i, all) => all.indexOf(name) === i)
     // The addresses Hyperbox can add: the same address in two apps is one account.
@@ -1986,7 +1985,10 @@ Rectangle {
         restHeight = scenePage.column.implicitHeight
             + ((importOffered ? 1 : 0) - importReveal) * (importCard.implicitHeight + 12)
     }
-    onImportOfferedChanged: keepRest()
+    onImportOfferedChanged: {
+        keepRest()
+        if (fromApps && importOffered && step === "welcome") chooseImports()
+    }
     // The column's height with the scene at its target size, so the column aims at its end place
     // while the scene resizes, instead of chasing its height on every frame.
     readonly property real settledHeight: scenePage.column.implicitHeight

@@ -158,9 +158,7 @@ impl Working {
 
     /// Removes what a run that ended early left. The restore store stays: it goes on.
     pub fn clean() {
-        let old = |name: &str| {
-            name == EXPORT || name.starts_with(IMPORT)
-        };
+        let old = |name: &str| name == EXPORT || name.starts_with(IMPORT);
         for file in std::fs::read_dir(home("")).into_iter().flatten().flatten() {
             if file.file_name().to_str().is_some_and(old) {
                 let _ = std::fs::remove_file(file.path());

@@ -4,12 +4,12 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use hyperbox_core::contract::Error;
 use hyperbox_core::contract::Result;
 use hyperbox_core::contract::calendar::{
     CalendarInfo, CalendarObject, CalendarRange, CalendarSource, Scheduling, When, WriteResult,
 };
 use hyperbox_core::contract::model::CalendarBackend;
-use hyperbox_core::contract::Error;
 use hyperbox_migrate::file::EventRow;
 use sha2::{Digest, Sha256};
 
@@ -103,9 +103,7 @@ impl Calendars {
         if sends && guests {
             return Ok(Outcome::LeftOut);
         }
-        let put = || {
-            (self.source).put(&calendar.remote_id, &wanted.object, None, &wanted.request)
-        };
+        let put = || (self.source).put(&calendar.remote_id, &wanted.object, None, &wanted.request);
         let outcome = match patient(put).await {
             Ok(WriteResult::Applied(_)) => Outcome::Back,
             Ok(WriteResult::Conflict(_)) => Outcome::Present,

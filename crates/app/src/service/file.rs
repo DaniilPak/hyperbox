@@ -91,8 +91,7 @@ impl Service {
         // The first account of an empty Hyperbox starts the file's order.
         let next = crate::account_order::next_position(&others);
         if let Some(position) = next.or(others.is_empty().then_some(0)) {
-            account.settings =
-                crate::account_order::with_position(&account.settings, position);
+            account.settings = crate::account_order::with_position(&account.settings, position);
         }
         // Services that this Hyperbox cannot make (a server it does not know) are refused before
         // anything is saved.
