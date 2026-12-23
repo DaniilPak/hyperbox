@@ -49,7 +49,7 @@ ReaderPane {
     toolbar.subject: threadHeader.subject
     // Reserve the toolbar row from selection so the cold preview starts at its final inset. The
     // pane's own buttons keep it with no thread too.
-    toolbarVisible: threadId >= 0 || toolbar.paneButtons.shown
+    toolbarVisible: threadId >= 0 || toolbar.paneButtonsShown
     toolbar.ready: thread !== null
     toolbar.place: actions.current && !actions.current.inInbox ? (actions.current.inTrash || actions.current.inSpam ? "trash" : "folder") : "inbox"
     toolbar.deleteAvailable: actions.current?.canDelete ?? true
