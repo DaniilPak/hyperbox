@@ -57,14 +57,11 @@ ReaderPane {
 
     Connections {
         target: root.toolbar
-        function onArchiveClicked() { root.actions.runCurrent("archiveKey", "toolbar") }
-        function onDeleteClicked() { root.actions.runCurrent("delete", "toolbar") }
-        function onMoreClicked() {
-            const button = root.toolbar.moreButton
-            root.actions.showThread(root.threadId, button, 0, button.height, false, "toolbar")
-        }
-        function onMoveClicked() { root.actions.runCurrent("move", "toolbar") }
-        function onStarClicked() { root.actions.runCurrent("starKey", "toolbar") }
+        function onArchiveClicked() { root.actions.runOpen(root.threadId, "archiveKey") }
+        function onDeleteClicked() { root.actions.runOpen(root.threadId, "delete") }
+        function onMoreClicked() { root.actions.showOpen(root.threadId, root.toolbar.moreButton) }
+        function onMoveClicked() { root.actions.runOpen(root.threadId, "move") }
+        function onStarClicked() { root.actions.runOpen(root.threadId, "starKey") }
     }
     ThreadHeader {
         id: threadHeader

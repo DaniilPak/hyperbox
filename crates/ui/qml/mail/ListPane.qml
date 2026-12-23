@@ -36,8 +36,6 @@ T.Control {
     // Hold and drag on the checkboxes: the drag starts at `index`, then reaches `index`.
     signal checkDragStarted(int index)
     signal checkDragMoved(int index)
-    // A plain click while rows are checked: the row opens in the reader, the checks stay.
-    signal openRequested(int index)
     signal rowActivated(int index)
     // The pointer rests on the row at `index` (80 ms): it may open next, so its thread can be
     // prepared before the click.
@@ -1029,7 +1027,6 @@ T.Control {
                     }
                     const previousIndex = ListView.view.currentIndex
                     ListView.view.currentIndex = index
-                    if (root.selecting) root.openRequested(index)
                     ListView.view.forceActiveFocus()
                     root.threadOpened(index, previousIndex)
                 }
