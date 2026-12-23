@@ -1132,13 +1132,15 @@ AppFrame {
         focusPage(reason)
     }
     // Shows the reader: its page, or the pane.
-    function openReader(moving = true) {
+    // `then`: what the open pane shows; a list that scrolls to it does so in the motion.
+    function openReader(moving = true, then = () => {}) {
         paneMotion.settle()
+        if (!paged && !paneOpen) return paneMotion.run(() => { paneOpen = true; then() }, moving)
         if (paged) showPage(2)
-        else if (!paneOpen) paneMotion.run(true, () => paneOpen = true, moving)
+        then()
     }
     function closePane() {
-        paneMotion.run(false, () => {
+        paneMotion.run(() => {
             // A thread opened from a selection closes with it: the selection stays.
             openedThread = -1
             navigation.hasPage = false
@@ -1160,15 +1162,11 @@ AppFrame {
         paneMotion.settle()
         if (!paged) {
             if (paneOpen) closePane()
-            else {
-                openReader()
-                readCursor()
-            }
+            else openReader(true, readCursor)
         } else if (page === 2) navigation.back()
         else if (page === 1 && (currentThread >= 0 || outboxMessage !== null)) {
             navigation.leaving(currentThread)
-            openReader()
-            readCursor()
+            openReader(true, readCursor)
         }
     }
     // The pane's Full view button, Shift F8. A thread in the pane takes the list's place, and goes
@@ -1178,7 +1176,7 @@ AppFrame {
         if (!fullViewAvailable) return
         if (fullView) {
             const threadShows = page === 2
-            paneMotion.run(false, () => {
+            paneMotion.run(() => {
                 if (threadShows) paneOpen = true
                 navigation.hasPage = false
                 fullView = false
@@ -1186,7 +1184,7 @@ AppFrame {
             return
         }
         const threadShows = paneOpen && !showSummary && !addedWanted && (currentThread >= 0 || outboxMessage !== null)
-        paneMotion.run(threadShows, () => {
+        paneMotion.run(() => {
             navigation.hasPage = true
             page = threadShows ? 2 : 1
             fullView = true
@@ -1232,6 +1230,7 @@ AppFrame {
         able: root.visible && root.mailContentActive && !root.compact
         islands: root.islands
         gap: root.islandGap
+        onPhaseChanged: phase === "layout" ? actionBar.hold() : phase !== "stills" ? actionBar.glide() : undefined
     }
     MailNavigation {
         id: navigation
@@ -2562,6 +2561,7 @@ AppFrame {
         // reply has left.
         Item {
             id: replyBarSlot
+            function trails() { return bar.trails() }
             readonly property bool wanted: root.thread !== null && !compose.replying && compose.replyLine === null
                 && !messageStack.messages.some(m => m.draft) && !compose.sends.holdsReplyBar(root.currentThread)
             // The bar answers your own message on its way when it is the thread's newest, else the

@@ -799,6 +799,8 @@ ColumnLayout {
         else if (top + item.height > f.contentY + f.height) f.contentY = top + item.height - f.height + 12
     }
 
+    // Each card is a block of the pane (ReaderPane.places).
+    readonly property bool holdsBlocks: true
     // The card of the newest message, which an opened thread shows (ReaderPane.anchor).
     property Item newestCard: null
     // The card, fold or row (in a fold's block) at `y` of the flickable's content, or the first
@@ -1142,6 +1144,18 @@ ColumnLayout {
                 foldSenders = senders
             }
             onHiddenChanged: describe()
+            // What the fold and the rows that show in the reader have at their end (ReaderPane.places).
+            function trails() {
+                const list = fold.visible ? fold.trails() : []
+                for (let i = 0; i < blockItems.count; i++) {
+                    const block = blockItems.itemAt(i)
+                    for (const row of block.shownRows()) {
+                        const top = row.mapToItem(group, 0, 0).y
+                        for (const t of row.trails()) list.push({ item: t.item, x: t.x, y: top + t.y, height: t.height })
+                    }
+                }
+                return list
+            }
             // The row at `y` of the group, or the group (its fold).
             function rowAt(y) {
                 for (let i = 0; i < blockItems.count; i++) {
@@ -1326,6 +1340,11 @@ ColumnLayout {
                     }
                     readonly property int shownFrom: span[0]
                     readonly property int shownTo: span[1]
+                    function shownRows() {
+                        const list = []
+                        for (let i = shownFrom; i < Math.min(shownTo, rowItems.count); i++) list.push(rowItems.itemAt(i))
+                        return list
+                    }
                     readonly property int nearFrom: span[2]
                     readonly property int nearTo: span[3]
                     // The rows that can show in the reader are made at once; the rest over the next

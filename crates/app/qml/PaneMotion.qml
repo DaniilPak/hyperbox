@@ -6,12 +6,12 @@ import Hyperbox.Ui
 // and lays out the open mail again, which no frame has room for, so the app does it once under
 // stills of the panes, and only the stills move, on the render thread (Animators).
 //     PaneMotion { id: motion; list: listPane; reader: shownReader; able: true }
-//     motion.run(true, () => paneOpen = true)
+//     motion.run(() => paneOpen = true)
 // A run in the middle of another one goes on from what is on the screen.
 Rectangle {
     id: root
 
-    required property Item list
+    required property ListPane list
     // The pane in the reader's place, or null when the list is alone.
     required property Item reader
     // The reader is under the list, not beside it.
@@ -20,9 +20,6 @@ Rectangle {
     property bool able: true
     property bool islands: false
     property real gap: 0
-    // The reader's top row: it stays at the near edge, and the page under it moves so that the
-    // opened message of the two pictures is in one place, and their words lie on each other.
-    property real barHeight: 48
 
     readonly property bool running: phase !== ""
     readonly property color ground: islands ? Theme.island : Theme.canvas
@@ -32,17 +29,28 @@ Rectangle {
     // the panes take their new sizes. moving.
     property string phase: ""
     property var change: null
-    property bool entering: false
     property real startedAt: 0
 
     // Not seen, but drawn: Qt takes no picture of a hidden item, and a picture that comes late
     // shows the panes after the change, or nothing.
     readonly property real unseen: 0.004
 
+    // The list's pictures: before the change, after it, and one for a run in the middle of this
+    // one, which still shows the first two when it needs the next.
+    property list<PaneStill> stills: [still1, still2, still3]
+    readonly property PaneStill oldList: stills[0]
+    readonly property PaneStill newList: stills[1]
+    // The reader's, the same way.
+    property list<PaneStill> readers: [reader1, reader2, reader3]
+    readonly property PaneStill oldReader: readers[0]
+    readonly property PaneStill newReader: readers[1]
+    // The list shows before and after the change.
+    property bool stays: false
+
     visible: running
     clip: true
 
-    function run(enter, apply, moving = true) {
+    function run(apply, moving = true) {
         settle()
         if (!moving || !able || Theme.motionScale === 0) {
             finish()
@@ -53,17 +61,17 @@ Rectangle {
             const edge = edgeOf(reader)
             cover.x = vertical ? 0 : edge
             cover.y = vertical ? edge : 0
-            oldList.x = 0
-            const text = textOf(reader)
-            oldBody.x = text.x
-            oldBody.y = text.y
-            oldReader.source = null
+            // The panes themselves show until their pictures are there.
+            opacity = unseen
+            oldList.opacity = oldReader.opacity = 1
         }
-        entering = enter
         change = apply
-        // A list or a reader that is going out stays in the picture when it comes back in.
-        if (list.visible) oldList.take(list)
-        if (reader) oldReader.take(reader)
+        // A pane that is going out stays in the picture when it comes back in. A picture that is
+        // on the screen stays there; it stops at what it shows.
+        if (newList.sourceItem) newList.freeze()
+        else if (list.visible) oldList.take(list)
+        if (newReader.sourceItem) newReader.freeze()
+        else if (reader) oldReader.take(reader)
         phase = "stills"
         late.restart()
     }
@@ -71,61 +79,59 @@ Rectangle {
     function settle() {
         if (phase !== "stills") return
         if (motion.running) {
-            const at = a => Motion.value(a.from, a.to, Theme.easing.enter, startedAt, a.duration)
-            const edgeX = at(coverX), edgeY = at(coverY), listX = at(newList.sourceItem ? newListX : oldListX), textX = at(newBodyX), textY = at(newBodyY)
+            const at = a => Motion.value(a.from, a.to, Theme.spring.smooth.curve, startedAt, a.duration)
+            const edgeX = at(coverX), edgeY = at(coverY), listX = at(asideX)
             motion.stop()
             cover.x = edgeX
             cover.y = edgeY
-            oldList.x = listX
-            oldBody.x = textX
-            oldBody.y = textY
+            asideX.target.x = listX
         }
-        oldList.opacity = 1
-        newList.opacity = unseen
-        newReader.opacity = unseen
+        stays = list.visible
+        if (stays) morph.hold()
+        if (newList.sourceItem) stills = [stills[1], stills[2], stills[0]]
+        readerMorph.hold(placesOf(reader))
+        if (newReader.sourceItem) readers = [readers[1], readers[2], readers[0]]
         const apply = change
         change = null
         phase = "layout"
+        opacity = 1
         apply()
-        newList.sourceItem = list.visible ? list : null
-        newReader.source = reader
+        stays = stays && list.visible
+        oldList.opacity = 1
+        newList.opacity = unseen
+        if (list.visible) newList.take(list, true)
+        // The parts on the screen stand for the picture they were cut from.
+        oldReader.opacity = readerMorph.running ? unseen : 1
+        newReader.opacity = unseen
+        if (reader) newReader.take(reader, true)
         late.restart()
     }
     function begin() {
         phase = "moving"
-        const time = Theme.fade(entering ? Theme.duration.push : Theme.duration.pop)
+        const time = Theme.fade(Theme.spring.smooth.duration)
         const edge = edgeOf(reader)
-        const was = oldReader.source !== null
         coverX.from = cover.x
         coverX.to = vertical ? 0 : edge
         coverY.from = cover.y
         coverY.to = vertical ? edge : 0
-        if (reader) newReader.text = textOf(reader)
-        const text = reader ? textOf(reader) : Qt.point(oldBody.x, oldBody.y)
-        for (const a of [oldBodyX, newBodyX]) {
-            a.from = was ? oldBody.x : text.x
-            a.to = text.x
-        }
-        for (const a of [oldBodyY, newBodyY]) {
-            a.from = was ? oldBody.y : text.y
-            a.to = text.y
-        }
+        stills[2].sourceItem = null
+        readers[2].sourceItem = null
+        if (stays) morph.start(oldList, newList, time)
+        else morph.stop()
+        const both = oldReader.sourceItem !== null && newReader.sourceItem !== null
+        if (both) readerMorph.start(oldReader, newReader, placesOf(reader), time)
+        else readerMorph.rest()
+        oldReader.opacity = !both && oldReader.sourceItem ? 1 : unseen
+        newReader.opacity = !both && newReader.sourceItem ? 1 : unseen
         // The list goes a little aside under a reader that takes its place, and comes back.
-        const from = oldList.sourceItem ? oldList.x : -Theme.pushOffset
-        for (const a of [oldListX, newListX]) {
-            a.from = from
-            a.to = newList.sourceItem || vertical ? 0 : -Theme.pushOffset
-        }
-        // Of two lists the smaller one is on top: it comes in or goes out over the other.
-        const smaller = newList.sourceItem && oldList.sourceItem && list.width * list.height > oldList.width * oldList.height ? oldList : newList
-        oldList.z = smaller === oldList ? 1 : 0
-        newList.opacity = smaller === oldList || !oldList.sourceItem ? 1 : unseen
-        listFade.target = smaller
-        listFade.from = smaller.opacity
-        listFade.to = smaller === oldList ? unseen : 1
-        readerFade.from = reader && !was ? 1 : unseen
-        readerFade.to = reader ? 1 : unseen
-        for (const a of [coverX, coverY, oldBodyX, newBodyX, oldBodyY, newBodyY, oldListX, newListX]) a.duration = time
+        const shown = newList.sourceItem ? newList : oldList
+        asideX.target = shown
+        asideX.from = stays || vertical ? 0 : oldList.sourceItem ? oldList.x : -Theme.pushOffset
+        asideX.to = newList.sourceItem || vertical ? 0 : -Theme.pushOffset
+        oldList.opacity = shown === oldList ? 1 : unseen
+        shown.x = asideX.from
+        shown.opacity = 1
+        for (const a of [coverX, coverY, asideX]) a.duration = time
         startedAt = Date.now()
         motion.start()
     }
@@ -138,26 +144,19 @@ Rectangle {
     function end() {
         phase = ""
         late.stop()
-        oldList.sourceItem = null
-        newList.sourceItem = null
-        oldReader.source = null
-        newReader.source = null
-        oldList.opacity = 1
-        newReader.opacity = unseen
+        morph.stop()
+        readerMorph.stop()
+        for (const still of [...stills, ...readers]) {
+            still.sourceItem = null
+            still.x = 0
+        }
     }
     function next() {
         if (phase === "stills") settle()
         else if (phase === "layout") begin()
     }
 
-    // The place of a pane's text under its top row: the left edge of its column and the top of the
-    // opened message. A pane with no column has its content in the middle.
-    function textOf(item) {
-        if (!item) return Qt.point(0, 0)
-        const message = item.anchor ?? null
-        return Qt.point(item.columnPad ?? Math.round(item.width / 2),
-            message?.visible ? Math.round(message.mapToItem(item, 0, 0).y - barHeight) : 0)
-    }
+    function placesOf(item) { return item?.places?.() ?? null }
     // Where the reader begins; past the end when there is none.
     function edgeOf(item) {
         if (!item) return (vertical ? height : width) + gap
@@ -168,10 +167,13 @@ Rectangle {
     onHeightChanged: if (phase === "moving") finish()
     onAbleChanged: if (!able) finish()
 
-    // A frame takes the stills, or gives the panes their new sizes; the next one goes on. The
+    // A frame takes the stills, or gives the panes their new sizes; the next one goes on, when
+    // no still is on its way: Qt can take one a frame late, and it would show the change. The
     // signal comes on this thread before each frame is taken over by the render thread; an
     // animation's tick can come twice before the first one is.
     property bool framed: false
+    readonly property bool taking: still1.taking || still2.taking || still3.taking
+        || reader1.taking || reader2.taking || reader3.taking
     onPhaseChanged: {
         framed = false
         Window.window?.update()
@@ -180,7 +182,7 @@ Rectangle {
         target: root.Window.window
         enabled: root.phase === "stills" || root.phase === "layout"
         function onAfterAnimating() {
-            if (root.framed) return root.next()
+            if (root.framed && (!root.taking || root.phase === "layout")) return root.next()
             root.framed = true
             root.Window.window.update()
         }
@@ -192,69 +194,37 @@ Rectangle {
         onTriggered: root.next()
     }
 
-    component ListStill: ShaderEffectSource {
-        // One picture of the list as it is, at its own size.
-        function take(item) {
-            sourceItem = item
-            if (!item) return
-            width = item.width
-            height = item.height
+    component Still: ShaderEffectSource {
+        // Its picture is asked for and not taken yet.
+        property bool taking: false
+        function grab() {
+            taking = true
             scheduleUpdate()
         }
+        onScheduledUpdateCompleted: taking = false
+        onSourceItemChanged: if (!sourceItem) taking = false
     }
-    component ReaderStill: Item {
-        id: still
-        property Item source: null
-        property alias live: bar.live
-        // Set by hand for a picture: the pane it came from changes size under it.
-        property size frame: source ? Qt.size(source.width, source.height) : Qt.size(0, 0)
-        property point text
-        property alias body: body
-        anchors.fill: parent
-        function take(item) {
-            source = item
-            frame = Qt.size(item.width, item.height)
-            text = root.textOf(item)
-            bar.scheduleUpdate()
-            page.scheduleUpdate()
+    component PaneStill: Still {
+        // The pane as it is, at its own size: one picture, or one that follows it.
+        function take(item, following = false) {
+            live = following
+            sourceItem = item
+            width = following ? Qt.binding(() => item.width) : item.width
+            height = following ? Qt.binding(() => item.height) : item.height
+            if (!following) grab()
         }
-        Rectangle {
-            anchors.fill: parent
-            color: root.ground
-            radius: root.corner
-        }
-        Item {
-            anchors { fill: parent; topMargin: root.barHeight }
-            clip: true
-            Item {
-                id: body
-                ShaderEffectSource {
-                    id: page
-                    x: -still.text.x
-                    y: -still.text.y
-                    width: still.frame.width
-                    height: Math.max(0, still.frame.height - root.barHeight)
-                    sourceItem: still.source
-                    sourceRect: Qt.rect(0, root.barHeight, width, height)
-                    live: bar.live
-                }
-            }
-        }
-        ShaderEffectSource {
-            id: bar
-            width: still.frame.width
-            height: root.barHeight
-            sourceItem: still.source
-            sourceRect: Qt.rect(0, 0, width, height)
+        // Stays as it is when the pane changes.
+        function freeze() {
+            live = false
+            width = width
+            height = height
         }
     }
-
-    ListStill { id: oldList; live: false }
-    ListStill {
-        id: newList
-        width: sourceItem?.width ?? 0
-        height: sourceItem?.height ?? 0
-    }
+    PaneStill { id: still1 }
+    PaneStill { id: still2 }
+    PaneStill { id: still3 }
+    // The list shows before and after the change: its parts move.
+    ListMorph { id: morph; anchors.fill: parent; z: 1; list: root.list }
     Rectangle {
         id: cover
         width: root.width
@@ -266,9 +236,11 @@ Rectangle {
         Item {
             anchors.fill: parent
             clip: true
-            ReaderStill { id: oldReader; live: false }
-            // Not over the old picture until it fades in.
-            ReaderStill { id: newReader; opacity: root.unseen }
+            PaneStill { id: reader1 }
+            PaneStill { id: reader2 }
+            PaneStill { id: reader3 }
+            // The reader shows before and after the change: its parts move.
+            ReaderMorph { id: readerMorph; width: root.width; height: root.height; ground: root.ground }
         }
         // The line, or the gap between two islands, before the reader.
         Rectangle {
@@ -289,22 +261,13 @@ Rectangle {
         border { width: root.corner; color: root.color }
     }
 
-    readonly property Item oldBody: oldReader.body
-    readonly property Item newBody: newReader.body
-    component Move: XAnimator { easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easing.enter }
-    component MoveY: YAnimator { easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easing.enter }
+    component Move: XAnimator { easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.spring.smooth.curve }
+    component MoveY: YAnimator { easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.spring.smooth.curve }
     ParallelAnimation {
         id: motion
         onFinished: if (root.phase === "moving") root.end()
         Move { id: coverX; target: cover }
         MoveY { id: coverY; target: cover }
-        Move { id: oldBodyX; target: root.oldBody }
-        Move { id: newBodyX; target: root.newBody }
-        MoveY { id: oldBodyY; target: root.oldBody }
-        MoveY { id: newBodyY; target: root.newBody }
-        Move { id: oldListX; target: oldList }
-        Move { id: newListX; target: newList }
-        OpacityAnimator { id: listFade; duration: Theme.fade(Theme.duration.exit) }
-        OpacityAnimator { id: readerFade; target: newReader; duration: Theme.fade(Theme.duration.exit) }
+        Move { id: asideX; target: still1 }
     }
 }

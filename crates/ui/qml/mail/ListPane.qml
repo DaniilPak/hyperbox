@@ -148,6 +148,37 @@ T.Control {
     onVisibleChanged: clickedTime = 0
     // Scrolls back to the first row, eased.
     function scrollToTop() { rowsScroller.scrollToStart() }
+    // Where each part of the pane is now, in the pane, for the motion between two of its sizes
+    // (ListMorph). `parts`: rects by name; a part that does not show has none. `rows`, `heads` (of
+    // groups) and `tail`: what is in view, from the top of the rows' area.
+    function places() {
+        const parts = {}
+        const items = { title: titleLabel, count: countLabel, search, refresh: refreshButton, view: viewButton,
+                        chips: chipRow, afterHead, footStart, footEnd }
+        for (const name in items) {
+            const item = items[name]
+            if (item.visible && item.width > 0 && item.height > 0) parts[name] = item.mapToItem(root, 0, 0, item.width, item.height)
+        }
+        // Its row is as wide as the pane; the name is not.
+        if (eyebrowBox.visible && eyebrowBox.height > 0)
+            parts.eyebrow = eyebrowBox.mapToItem(root, 0, 0, eyebrowLabel.x + Math.min(eyebrowLabel.width, Math.ceil(eyebrowLabel.implicitWidth)), eyebrowBox.height)
+        const top = rows.mapToItem(root, 0, 0).y
+        const shown = [], heads = []
+        let textX = 0
+        for (const item of rows.contentItem.children) {
+            const y = item.y - rows.contentY
+            if (!item.visible || y >= rows.height || y + item.height <= 0) continue
+            if (item.metaX !== undefined && !item.pooled) {
+                shown.push({ index: item.index, y, height: item.height, metaX: item.metaX() })
+                textX = item.textX()
+            } else if (item.section !== undefined) heads.push({ y, height: item.height })
+        }
+        // What ends the list: its words are in the middle of the line, a search's begin at its left.
+        const end = rows.footerItem, endY = end ? end.y - rows.contentY : 0
+        const tail = end && end.height > 0 && endY < rows.height ? [{ y: endY, height: end.height, centred: resultsFooter === null }] : []
+        return { width, height, top, rowsHeight: rows.height, footTop: footLine.mapToItem(root, 0, 0).y, parts, rows: shown, heads, tail, textX,
+                 kind: shown.length > 0 ? "rows" : skeleton.active ? "skeleton" : "middle" }
+    }
     // The rows' ListView, for scrolling from outside: listView.positionViewAtIndex(i, ListView.Contain).
     readonly property alias listView: rows
     property alias search: search
@@ -354,6 +385,7 @@ T.Control {
                     // In a narrow row the count gives up its width first: the title keeps at least
                     // 64 px, never one letter (a 360 px window with the window buttons has room for 72).
                     Label {
+                        id: titleLabel
                         Layout.fillWidth: true
                         Layout.minimumWidth: Math.min(Math.ceil(implicitWidth), 64)
                         Layout.maximumWidth: Math.ceil(implicitWidth)
@@ -364,6 +396,7 @@ T.Control {
                     }
                     // .hb-listpane__count: 12/16, fg-subtle, tabular figures, after the title.
                     Label {
+                        id: countLabel
                         readonly property string shown: root.meta !== "" ? root.meta : root.count
                         visible: shown !== ""
                         Layout.fillWidth: true
@@ -486,6 +519,7 @@ T.Control {
             }
             // .hb-listpane__chips: the active "Show only" filters; a click removes one.
             Flow {
+                id: chipRow
                 visible: root.filterChips.length > 0
                 Layout.fillWidth: true
                 spacing: 6
@@ -584,6 +618,16 @@ T.Control {
             topMargin: 6
             spacing: 1
             clip: true
+            // The view gets shorter or its header taller (a pane opens): the current row, if it was in
+            // view, stays in view.
+            property real shownHeight: 0
+            onHeightChanged: {
+                const was = shownHeight
+                shownHeight = height
+                if (!currentItem || height >= was) return
+                const top = currentItem.y - contentY
+                if (top > -currentItem.height && top < was && top + currentItem.height > height) positionViewAtIndex(currentIndex, ListView.Contain)
+            }
             boundsBehavior: Flickable.StopAtBounds
             // A desktop list does not move when the mouse drags it (touch still does); the
             // wheel and the touchpad scroll it natively (WheelScroller, docs/adr/0008).
@@ -1106,7 +1150,7 @@ T.Control {
             }
         }
 
-        Separator {}
+        Separator { id: footLine }
 
         // .hb-listpane__foot: space-between, padding 8px 12px.
         RowLayout {
@@ -1118,6 +1162,7 @@ T.Control {
             spacing: 12
             // .hb-listpane__footstart: the icon and the text, gap 6px.
             RowLayout {
+                id: footStart
                 Layout.alignment: Qt.AlignTop
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -1151,6 +1196,7 @@ T.Control {
             }
             Item { Layout.fillWidth: true }
             Label {
+                id: footEnd
                 Layout.alignment: Qt.AlignTop
                 style: Theme.text.caption
                 color: Theme.fgSubtle

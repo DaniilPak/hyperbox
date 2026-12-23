@@ -53,6 +53,32 @@ T.ToolBar {
         return parts.reduce((sum, w) => sum + w, 8 + 4 * (parts.length - 1)) <= availableWidth
     }
 
+    // Where each button is now, in the toolbar, for the motion between two of its widths
+    // (ReaderPane.places). `look` tells two layouts of one button apart.
+    function places() {
+        const parts = {}
+        const add = (name, item, atEnd, look) => {
+            if (!item.visible || item.width <= 0) return
+            const at = item.mapToItem(root, 0, 0)
+            parts[name] = { x: at.x, y: at.y, width: item.width, height: item.height, atEnd, look }
+        }
+        add("back", backButton, false, "")
+        if (ready) {
+            add("actions", otherActions, false, "")
+            add("archive", labels ? archiveLabelled : archiveIcon, false, labels + archiveIcon.icon.name)
+            add("move", labels ? moveLabelled : moveIcon, false, labels)
+            add("star", starButton, false, starred)
+            add("delete", deleteButton, false, "")
+            if (subjectShown) add("subject", subjectRow, false, "")
+            add("previous", previousButton, true, canStepBack)
+            add("next", nextButton, true, canStepOn)
+            add("more", moreButton, true, "")
+        }
+        add("fullView", fullViewButton, true, fullView)
+        add("close", closeButton, true, "")
+        return parts
+    }
+
     // Close, or Back with `back`.
     signal backClicked()
     signal fullViewClicked()
@@ -96,6 +122,7 @@ T.ToolBar {
             enabled: root.ready
             opacity: root.ready ? 1 : 0
             Loader {
+                id: otherActions
                 active: !root.threadActions
                 visible: active
                 sourceComponent: root.actions
@@ -162,6 +189,7 @@ T.ToolBar {
             // .hb-readerbar__sep, .hb-readerbar__subject: a divider, then one line of 13/600. At rest it
             // is the space that keeps More at the far end.
             RowLayout {
+                id: subjectRow
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.leftMargin: 8

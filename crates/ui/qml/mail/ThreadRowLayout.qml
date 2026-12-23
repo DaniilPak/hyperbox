@@ -15,6 +15,9 @@ T.ItemDelegate {
     property alias subjectItems: line.data
     property alias metaItems: metaCell.data
     readonly property alias subjectCellWidth: line.width
+    // Where the subject and the meta begin in the row, the gap before the meta with it.
+    function textX() { return line.mapToItem(row, 0, 0).x }
+    function metaX() { return metaCell.mapToItem(row, 0, 0).x - spacing }
 
     // .hb-thread: grid-template-columns 14px 20px 112px minmax(0, 1fr) auto; column-gap 8px.
     // .hb-thread--comfortable: 14px 32px minmax(0, 1fr) auto; column-gap 10px.

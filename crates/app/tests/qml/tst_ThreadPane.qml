@@ -36,6 +36,11 @@ Item {
     function row(index) {
         return find(view, c => c.model?.threadId === threads.threadId(index) && c.subject !== undefined)
     }
+    // The whole row shows in the list.
+    function inView(index) {
+        const item = row(index), y = item ? item.mapToItem(view, 0, 0).y : -1
+        return y >= 0 && y + item.height <= view.height
+    }
     property rect close
     function button(within, label) { return find(within, c => c.clicked !== undefined && c.text === label) }
     function sidebarRow(label) {
@@ -54,6 +59,37 @@ Item {
         check(Math.abs(at.x + at.width - shell.width) <= 1 && Math.abs(at.y + at.height - shell.height) <= 1,
               "the list has the window: " + at)
     }
+    // What the motion between two sizes of the list moves (ListMorph): its parts, where they are.
+    function placesHold() {
+        const at = list.places()
+        const own = (item, name) => {
+            const p = at.parts[name], q = item.mapToItem(list, 0, 0, item.width, item.height)
+            check(!!p && p.x === q.x && p.y === q.y && p.width === q.width, name + " is at " + p + ", not " + q)
+        }
+        own(list.search, "search")
+        check(!!at.parts.title && !!at.parts.view && !!at.parts.refresh, "the title and the buttons are parts")
+        check(at.kind === "rows" && at.width === list.width && at.rowsHeight === view.height, "the rows' area")
+        const shown = at.rows.find(r => r.index === 1), item = row(1)
+        check(!!shown && Math.abs(at.top + shown.y - item.mapToItem(list, 0, 0).y) < 0.5, "a row is where it shows")
+        check(at.rows.every(r => r.metaX > at.textX && r.metaX < at.width), "the time is at the row's end")
+        check(at.rows.every(r => r.y < at.rowsHeight && r.y + r.height > 0), "only rows in view")
+        return at
+    }
+    // The open mail's blocks, in order, and the toolbar's end group (ReaderMorph).
+    function readerPlacesHold() {
+        const at = reader.places()
+        check(at.blocks.length > 1 && at.blocks.every((b, i) => i === 0 || b.y >= at.blocks[i - 1].y), "the blocks go down the page")
+        check(at.blocks.some(b => b.trails.length > 0), "a message has its time at its end")
+        check(at.blocks.every(b => b.trails.every(t => t.x > at.left && t.x < at.right)), "in the column")
+        check(at.parts.more?.atEnd === true && at.parts.archive?.atEnd === false, "More is at the end, Archive at the start")
+        return at
+    }
+    // The selection's bar, in the middle of the pane, or of the list when no pane is open.
+    function barHolds() {
+        const bar = area(shell.actionBar.contentItem), at = area(shell.paneOpen ? shell.summaryPane : list)
+        return Math.abs(bar.x + bar.width / 2 - at.x - at.width / 2) <= 1 && bar.x >= at.x
+    }
+    property var before: null
     Connections { target: shell; function onReadingPaneRequested(value) { shell.readingPane = value } }
 
     StepDriver {
@@ -68,12 +104,17 @@ Item {
                   test.close = area(button(reader.toolbar, "Close pane"))
                   check(more.x < full.x && full.x < test.close.x && full.x - more.x === test.close.x - full.x, "More, Full view and Close, evenly at the end")
                   check(more.y === full.y && full.y === test.close.y, "on one line")
+                  test.before = placesHold()
+                  readerPlacesHold()
                   click(button(reader.toolbar, "Close pane"))
               } },
             { what: "the pane closes", until: () => !reader.visible,
               then: () => {
                   closed()
                   check(view.activeFocus, "the focus is in the list")
+                  const now = placesHold()
+                  check(now.parts.search.y < test.before.parts.search.y && now.parts.view.x > test.before.parts.view.x, "the header has its wide form")
+                  check(now.rows.length > 0 && now.rows[0].metaX > test.before.rows[0].metaX, "the time goes with the list's end")
                   test.opened = shell.chosenThread
                   key(Qt.Key_Down)
                   key(Qt.Key_Down)
@@ -96,27 +137,25 @@ Item {
                   click(row(1), Qt.ControlModifier)
                   click(row(2), Qt.ControlModifier)
               } },
-            { what: "a selection leaves the pane closed", until: () => threads.checkedCount === 2 && shell.actionBar.opened,
+            { what: "a selection leaves the pane closed", until: () => threads.checkedCount === 2 && shell.actionBar.opened && barHolds(),
               then: () => {
                   closed()
-                  const bar = area(shell.actionBar.contentItem), at = area(list)
-                  check(bar.x >= at.x && bar.x + bar.width <= at.x + at.width, "the bar is over the list")
                   key(Qt.Key_F8)
               } },
-            { what: "an open pane has the summary", until: () => shell.summaryPane.visible,
+            { what: "an open pane has the summary", until: () => shell.summaryPane.visible && barHolds(),
               then: () => {
                   check(!!button(shell.summaryPane, "Full view"), "Full view is in every state of the pane")
                   const close = area(button(shell.summaryPane, "Close pane"))
                   check(close.x === test.close.x && close.y === test.close.y, "Close keeps its place")
                   click(button(shell.summaryPane, "Close pane"))
               } },
-            { what: "it closes from the summary", until: () => !shell.summaryPane.visible,
+            { what: "it closes from the summary", until: () => !shell.summaryPane.visible && barHolds(),
               then: () => { closed(); check(threads.checkedCount === 2, "the selection stays"); threads.clearChecked() } },
             { what: "no selection", until: () => threads.checkedCount === 0 && !shell.actionBar.visible,
               then: () => {
                   check(!shell.paneOpen, "still closed")
-                  view.currentIndex = 3
-                  test.opened = threads.threadId(3)
+                  view.currentIndex = 9
+                  test.opened = threads.threadId(9)
                   view.forceActiveFocus()
               } },
             { what: "the cursor's thread is ready", until: () => shell.currentThread === test.opened && shell.thread !== null, then: () => key(Qt.Key_R) },
@@ -125,7 +164,7 @@ Item {
                   check(shell.currentThread === test.opened, "the cursor's thread")
                   shell.chooseLayout("bottom")
               } },
-            { what: "Bottom puts the pane under the list", until: () => shell.below && area(reader).y > area(list).y,
+            { what: "Bottom puts the pane under the list", until: () => shell.below && area(reader).y > area(list).y && inView(9),
               then: () => {
                   const at = area(reader), over = area(list)
                   check(Math.abs(at.y - over.y - over.height) <= 4 && at.x === over.x && Math.abs(at.width - over.width) <= 1, "under it, as wide: " + over + " " + at)
@@ -139,9 +178,7 @@ Item {
                   key(Qt.Key_Down)
               } },
             { what: "Down on the divider makes the list higher", until: () => list.height > test.opened,
-              then: () => {
-                  list.paneHeight = 5000
-              } },
+              then: () => key(Qt.Key_End) },
             { what: "the pane keeps its least height", until: () => list.height > test.opened + 100,
               then: () => {
                   check(reader.height >= shell.belowMinimumHeight && area(reader).y + reader.height <= shell.height + 1, "the pane is " + reader.height)
