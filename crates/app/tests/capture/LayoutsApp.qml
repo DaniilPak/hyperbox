@@ -12,7 +12,7 @@ import "../../../ui/tests/support"
 // pane and the window size:
 //   hb capture crates/app/tests/capture/LayoutsApp.qml <dir>/thread-dark-classic-full-1280x800.png 1280 800 dark
 // States: list (as the window opens), thread (the fourth row clicked), reply (its reply box open),
-// selected (three rows checked), empty (a mailbox with no mail), search (a search that finds
+// long (a reply taller than the pane), selected (three rows checked), empty (a mailbox with no mail), search (a search that finds
 // nothing).
 Item {
     id: test
@@ -55,7 +55,7 @@ Item {
         const threads = shell.threads
         shell.fullView = parts[4] === "full"
         shell.paneOpen = !parts[4].startsWith("closed")
-        if (state === "thread" || state === "reply") {
+        if (["thread", "reply", "long"].includes(state)) {
             const row = find(shell.listPane.listView, c => c.model?.threadId === threads.threadId(3) && c.subject !== undefined)
             input.mouseClick(row, row.width / 2, row.height / 2, Qt.LeftButton, Qt.NoModifier, -1)
         } else if (state === "selected") {
@@ -77,7 +77,13 @@ Item {
                   test.shell = test.main ? test.find(test.main.contentItem, i => i.compose !== undefined && i.openGlobalMore !== undefined) : null
                   return test.shell !== null && test.shell.thread !== null && test.shell.listPane.listView.count > 4
               }, then: () => { test.since = Date.now(); test.open() } },
-            { what: "the state", until: () => test.rested(900), then: () => { test.since = Date.now(); if (test.state === "reply") test.shell.compose.reply(false) } },
+            { what: "the state", until: () => test.rested(900), then: () => { test.since = Date.now(); if (test.state === "reply" || test.state === "long") test.shell.compose.reply(false) } },
+            { what: "the reply", until: () => test.rested(1200), then: () => {
+                  if (test.state !== "long") return
+                  test.since = Date.now()
+                  const lines = Array.from({ length: 18 }, (_, i) => "Line " + (i + 1) + " of a long reply about the dinner on Thursday.")
+                  test.shell.compose.replyEditor.editor.insert(0, lines.join("<br>"))
+              } },
             { what: "at rest", until: () => test.rested(1200), then: () => {
                   audit.run(test.main, probe.overlay)
                   test.main.contentItem.grabToImage(image => { image.saveToFile(test.out); Qt.exit(0) })

@@ -101,6 +101,29 @@ ColumnLayout {
         canForward: true
         quoteMissing: root.offline && root.messageOf(root.replyMessage)?.loading === true
         forwardOffline: root.forwardBlocked(root.replyMessage) !== ""
+        below: root.replyMessage < 0 || !root.flickable ? 0
+            : root.replyTop + height - root.flickable.contentY - root.flickable.height
+    }
+    // The box's place on the reader's page. mapToItem is not tracked: this follows each item the box
+    // is in.
+    readonly property real replyTop: {
+        let y = 0
+        for (let item = replyMessage < 0 ? null : replyEditor; item && item !== flickable?.contentItem; item = item.parent) y += item.y
+        return y
+    }
+    // The page follows the caret of the reply, above the row with Send: 12 px around its line.
+    function showCaret() {
+        const editor = replyEditor.editor
+        if (!editor.activeFocus || revealMotion.running || revealFollow.running) return
+        const line = editor.mapToItem(flickable.contentItem, editor.cursorRectangle)
+        const over = line.y - 12 - flickable.contentY
+        const under = line.y + line.height + 12 - (flickable.contentY + flickable.height - replyEditor.foot.height)
+        if (under > 0) flickable.contentY += Math.min(under, over)
+        else if (over < 0) flickable.contentY = Math.max(flickable.originY, flickable.contentY + over)
+    }
+    Connections {
+        target: root.replyEditor.editor
+        function onCursorRectangleChanged() { Qt.callLater(root.showCaret) }
     }
     // Forward needs the body and its files (old-mail.md Part 2): offline without the body, it
     // waits for the network. The reason, or "" when Forward works.
@@ -199,7 +222,9 @@ ColumnLayout {
         const fold = replyEditor.quoteFold
         if (fold.visible) {
             const foldBottom = bottom - replyEditor.height + fold.mapToItem(replyEditor, 0, fold.height).y + 12
-            if (foldBottom > target + f.height) target = Math.min(bottom - f.height, foldBottom - f.height)
+            // The row with Send lies over the box's part at the reader's bottom.
+            const covered = replyEditor.foot.height
+            if (foldBottom + covered > target + f.height) target = Math.min(bottom - f.height, foldBottom + covered - f.height)
         }
         return target
     }
@@ -774,6 +799,8 @@ ColumnLayout {
         else if (top + item.height > f.contentY + f.height) f.contentY = top + item.height - f.height + 12
     }
 
+    // Each card is a block of the pane (ReaderPane.places).
+    readonly property bool holdsBlocks: true
     // The card of the newest message, which an opened thread shows (ReaderPane.anchor).
     property Item newestCard: null
     // The card, fold or row (in a fold's block) at `y` of the flickable's content, or the first
@@ -1117,6 +1144,18 @@ ColumnLayout {
                 foldSenders = senders
             }
             onHiddenChanged: describe()
+            // What the fold and the rows that show in the reader have at their end (ReaderPane.places).
+            function trails() {
+                const list = fold.visible ? fold.trails() : []
+                for (let i = 0; i < blockItems.count; i++) {
+                    const block = blockItems.itemAt(i)
+                    for (const row of block.shownRows()) {
+                        const top = row.mapToItem(group, 0, 0).y
+                        for (const t of row.trails()) list.push({ item: t.item, x: t.x, y: top + t.y, height: t.height })
+                    }
+                }
+                return list
+            }
             // The row at `y` of the group, or the group (its fold).
             function rowAt(y) {
                 for (let i = 0; i < blockItems.count; i++) {
@@ -1301,6 +1340,11 @@ ColumnLayout {
                     }
                     readonly property int shownFrom: span[0]
                     readonly property int shownTo: span[1]
+                    function shownRows() {
+                        const list = []
+                        for (let i = shownFrom; i < Math.min(shownTo, rowItems.count); i++) list.push(rowItems.itemAt(i))
+                        return list
+                    }
                     readonly property int nearFrom: span[2]
                     readonly property int nearTo: span[3]
                     // The rows that can show in the reader are made at once; the rest over the next
