@@ -146,14 +146,32 @@ AppFrame {
 
     // Multi-select (Hyperbox UI ActionBar README): the checked threads (see
     // ThreadListModel selectionJson). While some are checked, J and K move only the keyboard
-    // cursor and the reader shows the summary; Enter opens the cursor's thread (`openedThread`).
+    // cursor and the reader beside the list shows the summary; Enter opens the cursor's thread
+    // (`openedThread`). A compact window has no summary: its reader page shows only a thread.
     readonly property var selection: JSON.parse(inbox.selectionJson || "{}")
     readonly property bool selecting: inbox.checkedCount > 0 && !draftsView
     property real openedThread: -1
-    readonly property bool showSummary: selecting && openedThread !== currentThread
+    readonly property bool summaryWanted: selecting && openedThread !== currentThread
+    readonly property bool showSummary: summaryWanted && !compact
+    // A compact window's reader page: its thread is the target of the keys, whatever is checked.
+    readonly property bool readerPaged: compact && page === 2
+    // The thread the reader last showed: it comes back when the checks clear.
+    property real heldThread: -1
+    onOpenedThreadChanged: if (openedThread >= 0) heldThread = openedThread
     onSelectingChanged: {
+        if (selecting) {
+            heldThread = currentThread
+            if (readerPaged) showPage(1)
+            return
+        }
+        const row = !compact && list.currentIndex >= 0 && openedThread !== currentThread ? inbox.rowOf(heldThread) : -1
         openedThread = -1
-        if (!selecting) readSoon()
+        heldThread = -1
+        if (row >= 0) {
+            list.currentIndex = row
+            list.listView.positionViewAtIndex(row, ListView.Contain)
+        }
+        readSoon()
     }
 
     // The account just added (its name), until a thread opens (`addedSeen`). The newest thread
@@ -363,14 +381,14 @@ AppFrame {
     }
     // A bulk Archive, Delete, Move to Inbox or Move (ActionBar README "Motion"): the rows fade
     // together over duration-exit, then fold while the rows below close the gap over
-    // duration-base, then leave. The cursor goes to the first row after them; the toast names
-    // the count.
+    // duration-base, then leave. The cursor goes to the thread that comes back to the reader, or
+    // to the first row after them; the toast names the count.
     property var removal: null
     function removeTogether(rows, kind, destination = -1, name = "") {
         if (removal) return
         const ids = rows.map(r => r.id)
         const at = ids.map(id => inbox.rowOf(id)).filter(i => i >= 0)
-        let next = -1
+        let next = !compact && inbox.rowOf(heldThread) >= 0 && !ids.includes(heldThread) ? heldThread : -1
         for (let i = Math.max(...at) + 1; i < list.listView.count && next < 0; i++)
             if (!ids.includes(inbox.threadId(i))) next = inbox.threadId(i)
         for (let i = Math.min(...at) - 1; i >= 0 && next < 0; i--)
@@ -509,8 +527,9 @@ AppFrame {
     function extendSelection(by) {
         const from = list.currentIndex
         const to = Math.max(0, Math.min(list.listView.count - 1, from + by))
-        list.currentIndex = to
+        // The check comes first: the selection keeps the thread the reader shows.
         inbox.checkRange(from, to)
+        list.currentIndex = to
     }
     KeyAction { action: "workspace.search"; enabled: root.mailKeys; onActivated: list.search.input.forceActiveFocus() }
     KeyAction { action: "workspace.next"; enabled: root.mailKeys; onActivated: root.next() }
@@ -560,7 +579,7 @@ AppFrame {
         parent: root.readerArea
         // A popup sits in the window's overlay: it hides with the mail view (Settings, the
         // calendar) on its own, and shows again with the checks when the mail comes back.
-        visible: root.mailContentActive && root.selecting && !root.paletteOpen && !commands.opened && root.removal === null
+        visible: root.mailContentActive && root.selecting && !root.readerPaged && !root.paletteOpen && !commands.opened && root.removal === null
         count: inbox.checkedCount
         place: root.mailbox === "trash" && root.folder === "" ? "trash"
             : root.mailbox === "inbox" && root.folder === "" && !inbox.searching ? "inbox" : "folder"
@@ -1021,7 +1040,7 @@ AppFrame {
         stackMotion.stop()
         if (compact) {
             if (overlay.opened) page = 0
-            else if (!navigation.hasCompactPage) page = currentThread >= 0 && !showSummary ? 2 : 1
+            else if (!navigation.hasCompactPage) page = currentThread >= 0 && !summaryWanted ? 2 : 1
             overlay.close()
         }
         Qt.callLater(keepFocus)
@@ -1670,9 +1689,9 @@ AppFrame {
     Keys.onEscapePressed: event => {
         if (!mailContentActive) { event.accepted = false; return }
         if (compact && page === 0) { showPage(lastMailPage); return }
-        if (selecting && openedThread >= 0) {
+        if (selecting && !summaryWanted) {
             openedThread = -1
-            if (compact && page === 2) showPage(1)
+            if (readerPaged) showPage(1)
         }
         else inbox.clearChecked()
         list.listView.forceActiveFocus()
@@ -1768,6 +1787,7 @@ AppFrame {
         onThreadOpened: (index, previousIndex) => {
             // A click or Enter on a row (docs/adr/0026); the arrows move the cursor only.
             if (!root.draftsView && !root.outboxView) Analytics.count(inbox.searching ? "search_result_open" : "thread_open", "list")
+            if (root.selecting) root.openedThread = inbox.threadId(index)
             root.openPage(index, previousIndex)
             root.choose(inbox.threadId(index))
         }
@@ -1796,7 +1816,6 @@ AppFrame {
         }
         onCheckDragStarted: index => inbox.beginCheckDrag(index)
         onCheckDragMoved: index => inbox.checkDragTo(index)
-        onOpenRequested: index => root.openedThread = inbox.threadId(index)
         onThreadMenuRequested: (id, anchor, x, y, keyboard) => actions.showThread(id, anchor, x, y, keyboard)
         // Within 100 px of the end, or no scrolling at all: 50 more (local first, then the
         // server), as in GNOME Geary.
