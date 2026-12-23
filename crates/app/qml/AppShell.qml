@@ -464,7 +464,7 @@ AppFrame {
     property var readerWindows: []
     // Windows beside the main one that show mail: while one is open, closing the main window only
     // hides it (Main.qml).
-    readonly property int secondaryWindows: compose.windows.length + readerWindows.length
+    readonly property int secondaryWindows: compose.windows.length + readerWindows.length + originalWindows.length
     signal readerWindowClosed()
     // A thread's window asks for something that the main window shows.
     signal windowRequested()
@@ -482,6 +482,32 @@ AppFrame {
     function closeThreadWindow(win) {
         if (!readerWindows.includes(win)) return
         readerWindows = readerWindows.filter(w => w !== win)
+        win.release()
+        readerWindowClosed()
+    }
+    // "View original": a window for each message, raised when the same message opens again.
+    property var originalWindows: []
+    Component { id: originalWindowComponent; OriginalWindow { quitting: root.compose.quitting } }
+    function openOriginal(message, thread) {
+        let win = originalWindows.find(w => w.messageId === message)
+        if (!win) {
+            win = originalWindowComponent.createObject(root, { messageId: message, threadId: thread })
+            win.closeRequested.connect(() => closeOriginal(win))
+            win.spamRequested.connect(() => {
+                actions.runOpen(win.threadId, "spam")
+                closeOriginal(win)
+            })
+            win.accountsRequested.connect(account => {
+                root.windowRequested()
+                root.openAccountSettings(account)
+            })
+            originalWindows = originalWindows.concat([win])
+        }
+        compose.raiseWindow(win)
+    }
+    function closeOriginal(win) {
+        if (!originalWindows.includes(win)) return
+        originalWindows = originalWindows.filter(w => w !== win)
         win.release()
         readerWindowClosed()
     }
@@ -2550,6 +2576,7 @@ AppFrame {
             function onSendRetryRequested(outbox) { compose.retrySend(outbox) }
             function onSendEditRequested(outbox) { compose.undo(outbox, compose, "card") }
             function onAccountRequested(account) { root.openAccountSettings(account) }
+            function onOriginalRequested(message) { root.openOriginal(message, root.currentThread) }
             function onCopied(text) { compose.showToast({ message: text }) }
             function onNotice(text) { compose.notify(text) }
             function onToast(options, action) { compose.showToast(options, action) }

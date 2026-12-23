@@ -68,6 +68,10 @@ QtObject {
     readonly property color danger: _palette.danger
     readonly property color dangerSoft: _palette.dangerSoft
     readonly property color dangerOnSoft: _palette.dangerOnSoft
+    readonly property color codeName: _palette.codeName
+    readonly property color codeAttr: _palette.codeAttr
+    readonly property color codeValue: _palette.codeValue
+    readonly property color codeMark: _palette.codeMark
     readonly property color warning: _palette.warning
     readonly property color success: _palette.success
     readonly property color star: _palette.star
@@ -409,6 +413,10 @@ QtObject {
             danger: "#ffbbbd",
             dangerSoft: "#501e20",
             dangerOnSoft: "#ffc3c4",
+            codeName: "#a0dafb",
+            codeAttr: "#f4ca84",
+            codeValue: "#a1e3b7",
+            codeMark: "#eabff4",
             warning: "#f7c56b",
             success: "#94dbb9",
             star: "#ffc921",
@@ -557,6 +565,10 @@ QtObject {
             danger: "#83171d",
             dangerSoft: "#ffe3e1",
             dangerOnSoft: "#7c1119",
+            codeName: "#05436c",
+            codeAttr: "#573903",
+            codeValue: "#124c2c",
+            codeMark: "#60186f",
             warning: "#583f00",
             success: "#0a4d2e",
             star: "#a56a00",
@@ -705,6 +717,10 @@ QtObject {
             danger: "#ffbcbe",
             dangerSoft: "#501e20",
             dangerOnSoft: "#ffc3c4",
+            codeName: "#cdd7ad",
+            codeAttr: "#ebc1ec",
+            codeValue: "#f9c3b0",
+            codeMark: "#9fdee5",
             warning: "#f8c66c",
             success: "#b4fcd9",
             star: "#ffc921",
@@ -853,6 +869,10 @@ QtObject {
             danger: "#83171d",
             dangerSoft: "#ffe3e1",
             dangerOnSoft: "#7c1119",
+            codeName: "#34471e",
+            codeAttr: "#4e3553",
+            codeValue: "#5b3427",
+            codeMark: "#07494f",
             warning: "#583f00",
             success: "#0a4d2e",
             star: "#a56a00",
