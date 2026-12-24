@@ -12,6 +12,12 @@ pub mod disk;
 pub mod folder;
 #[cfg(target_os = "linux")]
 pub mod linux;
+// The AppImage launcher integration is plain Unix file and process code (except the D-Bus call),
+// so non-Linux Unix test builds run its unit suite too.
+#[cfg(all(test, unix, not(target_os = "linux")))]
+#[allow(dead_code)]
+#[path = "linux/appimage.rs"]
+mod appimage_unix_tests;
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
@@ -115,6 +121,10 @@ pub trait Platform: Sync {
     fn close_can_quit(&self) -> bool {
         true
     }
+
+    /// Gives the process its name in system monitors, where the system would show another one.
+    /// Call it on the main thread, before any other thread exists: threads inherit the name.
+    fn name_process(&self) {}
 
     /// A command in `args` (the command line without the program) that runs before Qt and then
     /// ends the process: `Some(code)` is its exit code.
