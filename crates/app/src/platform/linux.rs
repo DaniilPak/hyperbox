@@ -41,6 +41,14 @@ impl Platform for Linux {
         Box::new(tray::StatusNotifier::default())
     }
 
+    /// Linux names a process after the file that started it, which in an AppImage is `AppRun`.
+    fn name_process(&self) {
+        // SAFETY: the name is a C string, and the kernel copies it.
+        unsafe {
+            libc::prctl(libc::PR_SET_NAME, c"hyperbox".as_ptr());
+        }
+    }
+
     /// The installer (packaging/install.sh) runs `--register`: the AppImage's launcher files,
     /// then exit.
     fn before_qt(&self, args: &[String]) -> Option<i32> {
@@ -216,7 +224,14 @@ fn register() -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::floats_windows;
+    use super::{Linux, Platform, floats_windows};
+
+    #[test]
+    fn system_monitors_show_hyperbox() {
+        Linux.name_process();
+        let name = std::fs::read_to_string("/proc/thread-self/comm").unwrap();
+        assert_eq!(name.trim_end(), "hyperbox");
+    }
 
     #[test]
     fn the_app_draws_the_frame_only_where_windows_float() {

@@ -121,6 +121,10 @@ pub trait Platform: Sync {
         true
     }
 
+    /// Gives the process its name in system monitors, where the system would show another one.
+    /// Call it on the main thread, before any other thread exists: threads inherit the name.
+    fn name_process(&self) {}
+
     /// A command in `args` (the command line without the program) that runs before Qt and then
     /// ends the process: `Some(code)` is its exit code.
     fn before_qt(&self, _args: &[String]) -> Option<i32> {

@@ -18,6 +18,7 @@ const VERSION: &str = match option_env!("HYPERBOX_VERSION") {
 fn main() {
     // SAFETY: no other thread exists yet.
     unsafe { hyperbox::memory::configure_heap() };
+    hyperbox::platform::current().name_process();
     hyperbox_core::set_version(VERSION);
     // `hyperbox mcp --key <key>`: an agent's MCP on stdio, relayed to the running Hyperbox. It
     // writes nothing to stdout but MCP, so it runs before the log starts.
