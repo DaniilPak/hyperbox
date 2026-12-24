@@ -477,6 +477,24 @@ impl Queue {
         .transpose()
     }
 
+    /// The Account's drafts with no server copy of their last edit: an upload waits, the server
+    /// refused it (an older copy can be there) or keeps no drafts (JMAP). A draft that was only
+    /// opened from the server's Drafts is still there, unless a discard sent it to the Trash
+    /// before Undo. A draft in the Outbox counts as an Outbox Message.
+    pub(crate) fn local_only_drafts(&self, account: AccountId) -> Result<u32> {
+        self.conn
+            .query_row(
+                "SELECT count(*) FROM local_drafts d WHERE d.account=? AND d.outbox IS NULL
+                 AND NOT EXISTS(SELECT 1 FROM draft_mirrors m WHERE m.account=d.account AND m.key=d.key
+                    AND NOT m.deleted AND m.location IS NOT NULL AND m.location_revision=d.revision)
+                 AND (EXISTS(SELECT 1 FROM draft_mirrors m WHERE m.account=d.account AND m.key=d.key)
+                    OR NOT EXISTS(SELECT 1 FROM draft_imports i WHERE i.account=d.account AND i.key=d.key))",
+                [account.0],
+                |r| r.get(0),
+            )
+            .db()
+    }
+
     pub(crate) fn draft_mirrored(
         &self,
         account: AccountId,
@@ -820,6 +838,14 @@ impl Engine {
                     .collect::<rusqlite::Result<_>>()
                     .db()
             })
+            .await
+    }
+
+    /// How many drafts removing the Account deletes for good: those with no server copy.
+    pub async fn local_only_drafts(&self, account: AccountId) -> Result<u32> {
+        self.inner
+            .db
+            .call(move |s| s.queue.local_only_drafts(account))
             .await
     }
 
@@ -1218,6 +1244,49 @@ mod tests {
                 .draft
                 .is_none()
         );
+    }
+
+    /// The remove dialog says how many drafts go for good: those the server has no copy of.
+    #[test]
+    fn drafts_with_a_server_copy_are_not_local_only() {
+        let mut q = Queue::open(Path::new(":memory:")).unwrap();
+        let draft = |key: &str, revision| EditorDraft {
+            key: key.into(),
+            ..editor(revision, key)
+        };
+        let copied = |q: &Queue, key: &str| {
+            q.conn
+                .execute(
+                    "UPDATE draft_mirrors SET location='Drafts/7:1', location_revision=revision
+                     WHERE key=?",
+                    [key],
+                )
+                .unwrap();
+            q.draft_mirrored(AccountId(1), key, 1).unwrap();
+        };
+        let count = |q: &Queue| q.local_only_drafts(AccountId(1)).unwrap();
+
+        persist(&mut q, draft("copied", 1), None);
+        assert_eq!(count(&q), 1, "the upload waits");
+        copied(&q, "copied");
+        assert_eq!(count(&q), 0, "the server has it");
+        persist(&mut q, draft("copied", 2), None);
+        assert_eq!(count(&q), 1, "the last edit is only here");
+
+        // The server refused the upload, or keeps no drafts: nothing waits, no copy exists.
+        persist(&mut q, draft("refused", 1), None);
+        q.draft_mirrored(AccountId(1), "refused", 1).unwrap();
+        assert_eq!(count(&q), 2);
+
+        // Opened from the server's Drafts and not changed.
+        let tx = q.conn.transaction().unwrap();
+        import(&tx, draft("opened", 1), Draft::default(), "Drafts/7:51").unwrap();
+        tx.commit().unwrap();
+        assert_eq!(count(&q), 2);
+        persist(&mut q, draft("opened", 2), None);
+        assert_eq!(count(&q), 3, "changed since");
+
+        assert_eq!(q.local_only_drafts(AccountId(2)).unwrap(), 0);
     }
 
     #[test]

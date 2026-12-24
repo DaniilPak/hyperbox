@@ -347,9 +347,10 @@ Item {
 
     Connections {
         target: MailService
-        function onUnsentCounted(account, count) {
+        function onUnsentCounted(account, outbox, drafts) {
             if (!root.removing || root.removing.id !== account) return
-            removeDialog.unsent = count
+            removeDialog.unsent = outbox
+            removeDialog.localDrafts = drafts
             removeDialog.busy = false
             removeDialog.open()
         }
@@ -2028,7 +2029,7 @@ Item {
     Dialog {
         id: removeDialog
         property int unsent: 0
-        // Drafts only on this computer: none until drafts are saved.
+        // Drafts with no copy on the server.
         property int localDrafts: 0
         readonly property string name: root.removing ? root.removing.name : ""
         title: qsTr("Remove %1?").arg(name)

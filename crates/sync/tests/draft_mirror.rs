@@ -125,6 +125,61 @@ async fn an_offline_save_mirrors_the_latest_local_revision_after_the_quiet_perio
     );
 }
 
+/// The server has the first text and refuses the next one (a file that is too large): removing
+/// the account would lose that edit, so the draft counts.
+#[tokio::test]
+async fn an_edit_that_the_server_refused_is_only_on_this_computer() {
+    let source = Fake::new(imap_folders());
+    let app = setup(imap_account(), source.clone()).await;
+    let edit = |revision| EditorDraft {
+        key: "44444444-1234-4123-8123-444444444444".into(),
+        account: app.account,
+        revision,
+        updated: 100,
+        editor: revision.to_string(),
+        summary: String::new(),
+        content: Draft {
+            // A draft with no sender never goes up.
+            from: Some(Address {
+                name: None,
+                email: "author@example.com".into(),
+            }),
+            text: revision.to_string(),
+            ..Default::default()
+        },
+    };
+    let local_only = async |count: u32| {
+        tokio::time::timeout(Duration::from_secs(6), async {
+            while app.engine.local_only_drafts(app.account).await.unwrap() != count {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{count} drafts are only here"));
+    };
+    app.engine.save_editor(edit(1), None).await.unwrap();
+    app.start();
+    local_only(0).await;
+
+    source.script().no_draft_mirror = true;
+    app.engine.save_editor(edit(2), None).await.unwrap();
+    until(|| source.calls("mirror").len() == 2).await;
+    // The refusal is saved after the call: a new edit of another draft goes up only after it.
+    source.script().no_draft_mirror = false;
+    let other = EditorDraft {
+        key: "55555555-1234-4123-8123-555555555555".into(),
+        ..edit(1)
+    };
+    app.engine.save_editor(other, None).await.unwrap();
+    until(|| source.script().mirrored.len() == 2).await;
+    local_only(1).await;
+    assert_eq!(
+        source.calls("mirror").len(),
+        3,
+        "the refused edit is not sent again"
+    );
+}
+
 #[tokio::test]
 async fn sparse_draft_files_follow_the_committed_revision_and_survive_discard_undo() {
     use hyperbox_core::contract::model::DraftAttachment;

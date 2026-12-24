@@ -206,14 +206,14 @@ pub mod qobject {
         #[cxx_name = "servicesReady"]
         fn services_ready(self: Pin<&mut MailService>, account: f64, json: QString);
 
-        /// Counts the Account's Messages in the Outbox, for the remove dialog. Answers with
-        /// `unsentCounted`.
+        /// Counts what removing the Account deletes for good, for the remove dialog. Answers with
+        /// `unsentCounted`: its Messages in the Outbox and its drafts with no copy on the server.
         #[qinvokable]
         #[cxx_name = "countUnsent"]
         fn count_unsent(self: &MailService, account: f64);
         #[qsignal]
         #[cxx_name = "unsentCounted"]
-        fn unsent_counted(self: Pin<&mut MailService>, account: f64, count: i32);
+        fn unsent_counted(self: Pin<&mut MailService>, account: f64, outbox: i32, drafts: i32);
 
         /// Removes the Account with its mail on this computer, its Outbox Messages and its
         /// keyring secrets. Answers with `accountRemoved`.
@@ -655,7 +655,14 @@ impl qobject::MailService {
                     0
                 }
             };
-            let _ = qt.queue(move |service| service.unsent_counted(account, count));
+            let drafts = match s.engine.local_only_drafts(id).await {
+                Ok(drafts) => drafts as i32,
+                Err(e) => {
+                    log::warn!("the drafts of an account were not counted: {e}");
+                    0
+                }
+            };
+            let _ = qt.queue(move |service| service.unsent_counted(account, count, drafts));
         });
     }
 
