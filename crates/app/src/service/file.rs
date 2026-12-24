@@ -334,4 +334,77 @@ mod tests {
             s.engine.shutdown().await;
         });
     }
+
+    /// The system keyring, with every id moved to `self.1`: far from the accounts that the
+    /// person's own dev profile has.
+    struct Far(hyperbox_auth::SystemSecrets, i64);
+
+    impl Secrets for Far {
+        fn store<'a>(
+            &'a self,
+            id: AccountId,
+            kind: SecretKind,
+            secret: &'a str,
+        ) -> BoxFuture<'a, Result<()>> {
+            self.0.store(AccountId(id.0 + self.1), kind, secret)
+        }
+        fn load(&self, id: AccountId, kind: SecretKind) -> BoxFuture<'_, Result<Option<String>>> {
+            self.0.load(AccountId(id.0 + self.1), kind)
+        }
+        fn delete(&self, id: AccountId, kind: SecretKind) -> BoxFuture<'_, Result<()>> {
+            self.0.delete(AccountId(id.0 + self.1), kind)
+        }
+    }
+
+    /// Sign-ins go out of the system keyring and into it again, as from one computer to
+    /// another. Ignored: it writes to the person's keyring, under the dev profile's app ID. Run
+    /// it by hand: `cargo test -p hyperbox --lib system_keyring -- --ignored`.
+    #[test]
+    #[ignore]
+    fn sign_ins_go_through_the_system_keyring() {
+        let far = |s: &Service, by: i64| {
+            let system = s.runtime.block_on(hyperbox_auth::SystemSecrets::connect());
+            Arc::new(Far(system.unwrap(), by))
+        };
+        let (from_dir, to_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut from = open(from_dir.path()).0;
+        let mut to = open(to_dir.path()).0;
+        let (old, new) = (far(&from, 9_990_000), far(&to, 9_980_000));
+        from.secrets = Some(old.clone());
+        to.secrets = Some(new.clone());
+        // As long as a Microsoft token: the Windows keyring keeps it in parts.
+        let long = "not-a-real-token".repeat(400);
+        let rows = [
+            row(1, "ana@example.com", "Ana"),
+            row(2, "zoe@example.com", "Zoe"),
+        ];
+        let file = from.runtime.block_on(async {
+            let made = [password(1, "not-a-real-password"), password(2, &long)];
+            for row in &rows {
+                from.join_account(row, &made).await.unwrap();
+            }
+            let ids: Vec<_> = from.accounts().iter().map(|a| a.id).collect();
+            let file = from.sign_ins(&ids).await.unwrap();
+            for id in ids {
+                old.delete(id, SecretKind::Password).await.unwrap();
+            }
+            from.engine.shutdown().await;
+            file
+        });
+        let arrived = to.runtime.block_on(async {
+            for row in &rows {
+                to.join_account(row, &file).await.unwrap();
+            }
+            let mut arrived = Vec::new();
+            for account in to.accounts() {
+                arrived.push(new.load(account.id, SecretKind::Password).await.unwrap());
+                new.delete(account.id, SecretKind::Password).await.unwrap();
+                let left = new.load(account.id, SecretKind::Password).await.unwrap();
+                assert_eq!(left, None, "nothing stays in the keyring");
+            }
+            to.engine.shutdown().await;
+            arrived
+        });
+        assert_eq!(arrived, [Some("not-a-real-password".into()), Some(long)]);
+    }
 }

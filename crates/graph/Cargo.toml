@@ -17,7 +17,7 @@ hyperbox-core.workspace = true
 hyperbox-ical = { path = "../ical" }
 hyperbox-mime = { path = "../mime" }
 hyperbox-net = { path = "../net" }
-jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 log = "0.4"
 mail-parser = { version = "0.11", features = ["full_encoding"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }

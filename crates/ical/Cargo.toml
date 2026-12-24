@@ -10,7 +10,7 @@ rust-version.workspace = true
 log = "0.4"
 calcard = { version = "0.3.14", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
-jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 hyperbox-core.workspace = true
 rrule = "0.14"
 serde = { version = "1", features = ["derive"] }

@@ -15,7 +15,7 @@ fake = []
 hyperbox-core.workspace = true
 hyperbox-mime = { path = "../mime" }
 hyperbox-net = { path = "../net" }
-jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 psl = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 serde = { version = "1", features = ["derive"] }

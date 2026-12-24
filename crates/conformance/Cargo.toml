@@ -16,7 +16,7 @@ hyperbox-imap = { path = "../imap" }
 hyperbox-store = { path = "../store" }
 hyperbox-sync = { path = "../sync" }
 base64 = "0.22"
-jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 quick-xml = "0.39"
 rcgen = "0.14"
 reqwest = { version = "0.12", default-features = false }
