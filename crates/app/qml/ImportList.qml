@@ -5,8 +5,7 @@ import Hyperbox.Ui
 // The accounts of the other mail apps on this computer, to choose from (artboard MoveIn, screen
 // choose; docs/adr/0027). One group per app profile, with the app's name as its caption; one row
 // per account: its check box, the address, what it is ("Work · IMAP", "Gmail") and how Hyperbox
-// signs in ("Password", "Google sign-in"). The rows are the kit's service rows (ServiceList) with
-// the check box in the mark column. An account that Hyperbox has already, or a POP account, is
+// signs in ("Password", "Google sign-in"); each is an ImportRow. An account that Hyperbox has already, or a POP account, is
 // off: its box is disabled and its text is subtle.
 //     ImportList { apps: Migrate's answer; checked: { "0/1": true }; onToggled: key => … }
 ColumnLayout {
@@ -98,95 +97,17 @@ ColumnLayout {
             Repeater {
                 id: rows
                 model: group.app.accounts.length
-                delegate: ColumnLayout {
-                    id: row
+                delegate: ImportRow {
                     required property int index
                     readonly property var account: group.app.accounts[index]
                     readonly property string key: group.index + "/" + index
-                    readonly property bool off: root.off(account)
-                    readonly property bool on: !off && root.checked[key] === true
-                    readonly property alias box: box
-                    Layout.fillWidth: true
-                    spacing: 0
-                    Accessible.role: Accessible.ListItem
-                    Accessible.name: account.address + ", " + root.detail(account)
-
-                    Separator {
-                        visible: row.index > 0
-                        Layout.fillWidth: true
-                    }
-                    // .hb-service: min-height 36px; here columns 16px auto 1fr auto, gap 10px.
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.minimumHeight: 36
-                        spacing: 10
-
-                        // The whole row toggles its box; a hover over it shows on the box.
-                        TapHandler {
-                            enabled: !row.off
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: root.toggled(row.key)
-                        }
-                        HoverHandler {
-                            id: rowHover
-                            enabled: !row.off
-                            cursorShape: Qt.PointingHandCursor
-                        }
-
-                        Item {
-                            Layout.preferredWidth: 16
-                            Layout.preferredHeight: 16
-                            Checkbox {
-                                id: box
-                                anchors.centerIn: parent
-                                // The flow keeps the state; a click asks it to change.
-                                checkable: false
-                                checked: row.on
-                                enabled: !row.off
-                                forceState: rowHover.hovered && !hovered ? "hover" : ""
-                                text: row.account.address
-                                Accessible.description: root.detail(row.account)
-                                onClicked: root.toggled(row.key)
-                            }
-                        }
-                        Label {
-                            // The address keeps at least 160 px; the detail gives way first.
-                            Layout.fillWidth: true
-                            Layout.maximumWidth: implicitWidth
-                            Layout.minimumWidth: Math.min(implicitWidth, 160)
-                            style: Theme.text.row
-                            font.weight: Font.Medium
-                            color: row.off ? Theme.fgSubtle : Theme.fg
-                            elide: Text.ElideMiddle
-                            text: row.account.address
-                        }
-                        Label {
-                            id: detail
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            style: Theme.text.caption
-                            lineHeight: Theme.px(18)
-                            color: row.off ? Theme.fgSubtle : Theme.fgMuted
-                            elide: Text.ElideRight
-                            text: root.detail(row.account)
-                            HoverHandler { id: detailHover }
-                            Loader {
-                                active: detailHover.hovered && detail.truncated
-                                sourceComponent: Tooltip {
-                                    visible: true
-                                    text: detail.text
-                                }
-                            }
-                        }
-                        // .ob-pick__meta: 400 12px/16px, muted, one line.
-                        Label {
-                            visible: text !== ""
-                            style: Theme.text.caption
-                            lineHeight: Theme.px(18)
-                            color: Theme.fgMuted
-                            text: root.meta(row.account)
-                        }
-                    }
+                    divider: index > 0
+                    name: account.address
+                    detail: root.detail(account)
+                    meta: root.meta(account)
+                    off: root.off(account)
+                    on: !off && root.checked[key] === true
+                    onToggled: root.toggled(key)
                 }
             }
         }

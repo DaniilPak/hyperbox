@@ -34,6 +34,8 @@ Item {
         // { key: { group, only } } for the mailboxes that are not the default view.
         property string views: "{}"
     }
+    // An import changed them (Main.qml).
+    function showViews(json) { stored.views = json }
     readonly property var views: JSON.parse(stored.views || "{}")
     readonly property var view: views[key] ?? { group: "none", only: [] }
     readonly property string group: view.group === "account" && oneAccount ? "none" : view.group

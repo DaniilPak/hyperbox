@@ -75,8 +75,16 @@ Item {
     property string section: sections[0]
     // Narrow: the section list shows, not `section`.
     property bool listOpen: true
-    // "Add account" runs in place of the section.
+    // "Add account" runs in place of the section; `addingFromApps`: at the accounts of other mail apps.
     property bool adding: false
+    property bool addingFromApps: false
+    onAddingChanged: if (!adding) addingFromApps = false
+    // A Hyperbox file comes in, in place of the section (it stays until a file is chosen).
+    property bool importingFile: false
+    readonly property bool fileShown: importingFile && !!fileImport.item?.shown
+    // MovedSettings (Main.qml): the values an export takes. Null in tests that drive Settings alone.
+    property QtObject moved: null
+    readonly property var movedValues: () => moved ? moved.all() : "{}"
     // The account whose page shows; -1 for none.
     property real accountId: -1
     // The account whose Gmail addresses are read; -1 for none.
@@ -122,7 +130,7 @@ Item {
     // may change before the answer comes.
     property string fixing
     // Something here wants the keyboard: Esc and the mail's keys stay here.
-    readonly property bool busy: adding || removeDialog.visible || agentPage.removeDialog.visible
+    readonly property bool busy: adding || fileShown || removeDialog.visible || agentPage.removeDialog.visible
         || accountDrag.active
         || stack.currentItem === keyboardPage && keyboardPage.wantsEsc
         || stack.currentItem === bookingPage && bookingPage.busy
@@ -152,8 +160,10 @@ Item {
     readonly property alias connectPage: connectPage
     readonly property alias commandPage: commandPage
     readonly property alias snippetSettings: snippetSettings
+    readonly property alias importExportPage: importExportPage
+    readonly property alias fileImport: fileImport
     readonly property alias keyboardPage: keyboardPage
-    readonly property var sectionPages: [generalPage, appearancePage, keyboardPage, accountsPage, notificationsPage, privacyPage, bookingPage, aiPage, advancedPage, aboutPage]
+    readonly property var sectionPages: [generalPage, appearancePage, keyboardPage, accountsPage, importExportPage, notificationsPage, privacyPage, bookingPage, aiPage, advancedPage, aboutPage]
 
     // An account was added from Settings, with the calendars it connected.
     signal added(string name, var calendars)
@@ -184,6 +194,8 @@ Item {
         section = name
         listOpen = false
         adding = false
+        // An import goes on without its page, and shows again with its section.
+        importingFile = name === qsTr("Import and export") && importExportPage.importing
         accountId = -1
         closeAi()
     }
@@ -338,7 +350,12 @@ Item {
         removing = account
         MailService.countUnsent(account.id)
     }
-    function showToast(message, error) {
+    // A seam for tests: the dialog that picks a Hyperbox file.
+    property var openFileDialog: d => d.open()
+    property var toastRun: null
+    function showToast(message, error, action = "", run = null) {
+        toast.action = action
+        toastRun = run
         toast.tone = error ? "error" : ""
         toast.icon = error ? "alert" : "check"
         toast.message = message
@@ -418,6 +435,7 @@ Item {
         active: root.adding
         sourceComponent: AddAccount {
             firstRun: false
+            fromApps: root.addingFromApps
             onClosed: root.adding = false
             onAdded: (name, calendars) => {
                 root.adding = false
@@ -427,10 +445,29 @@ Item {
         }
     }
 
+    Loader {
+        id: fileImport
+        anchors.fill: parent
+        active: root.importingFile
+        visible: root.fileShown
+        sourceComponent: FileImport {
+            firstRun: false
+            settings: root.movedValues
+            openDialog: root.openFileDialog
+            onClosed: root.importingFile = false
+            onFinished: name => {
+                root.importingFile = false
+                if (name !== "") root.added(name, [])
+                root.closed()
+            }
+            onUpdatesRequested: root.focusUpdates("check")
+        }
+    }
+
     NavStack {
         id: stack
         anchors.fill: parent
-        visible: !root.adding
+        visible: !root.adding && !root.fileShown
         // A swipe took the top page off: the state follows, so syncStack finds nothing to do.
         onSwipedBack: {
             if (root.aiView !== "" && ![agentPage, connectPage, commandPage].some(p => pages.includes(p))) root.closeAi()
@@ -1665,6 +1702,28 @@ Item {
         }
     }
 
+    ImportExportPage {
+        id: importExportPage
+        visible: false
+        radius: root.island ? Theme.radiusMd : 0
+        back: root.narrow ? qsTr("Settings") : ""
+        onBackClicked: root.showList()
+        accounts: root.accounts
+        settings: root.movedValues
+        // An account that was added since the last look is no longer offered.
+        onVisibleChanged: if (visible) Migrate.scan()
+        onFileRequested: root.importingFile = true
+        onAccountsRequested: {
+            root.addingFromApps = true
+            root.adding = true
+        }
+        onNotice: (text, action, run) => root.showToast(text, false, action, run)
+        Connections {
+            target: Migrate
+            function onScanned(json) { importExportPage.mailApps = JSON.parse(json) }
+        }
+    }
+
     // Settings › AI: the person's own AI backend (docs/adr/0024) and agents over MCP (docs/adr/0023).
     AiPage {
         id: aiPage
@@ -2022,6 +2081,7 @@ Item {
 
     Toast {
         id: toast
+        onActionClicked: root.toastRun?.()
     }
 
     // Says what is lost; Cancel has the focus, Ctrl Enter removes. "Open Outbox" closes the dialog

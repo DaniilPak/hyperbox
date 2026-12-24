@@ -501,6 +501,8 @@ Item {
         property string spelling
     }
     Binding { target: Spelling; property: "choice"; value: settings.spelling }
+    // An import changed one of them (Main.qml).
+    function showSetting(name, value) { if (name in settings) settings[name] = value }
 
     // `via`: the path the person took (docs/adr/0026: a shortcut, the sidebar, the tray…).
     function newMessage(via = "button") { open("new", -1, "", null, "", via) }

@@ -10,7 +10,7 @@ rust-version.workspace = true
 hyperbox-core.workspace = true
 hyperbox-ical = { path = "../ical" }
 hyperbox-net = { path = "../net" }
-jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 base64 = "0.22"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }

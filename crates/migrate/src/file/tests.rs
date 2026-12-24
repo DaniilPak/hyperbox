@@ -1,0 +1,298 @@
+use std::path::{Path, PathBuf};
+
+use hyperbox_core::contract::model::{
+    CredentialRef, Endpoint, MailBackend, MailSemantics, ProfileId, Security, ServiceConfig, Smtp,
+    SubmitBackend,
+};
+use rusqlite::Connection;
+use serde_json::json;
+use tempfile::TempDir;
+
+use super::*;
+
+fn endpoint(host: &str) -> Endpoint {
+    Endpoint {
+        host: host.into(),
+        port: 993,
+        security: Security::Tls,
+        user: "ana@example.com".into(),
+    }
+}
+
+fn account(key: i64, address: &str) -> AccountRow {
+    AccountRow {
+        key,
+        address: address.into(),
+        name: "Work".into(),
+        tone: 3,
+        profile: ProfileId::Generic,
+        sender_name: Some("Ana".into()),
+        identities: Vec::new(),
+        mail: ServiceConfig::new(
+            MailBackend::Imap(endpoint("imap.example.com")),
+            CredentialRef::Password,
+        ),
+        submit: ServiceConfig::new(
+            SubmitBackend::Smtp(Smtp {
+                endpoint: endpoint("smtp.example.com"),
+                saves_sent: false,
+            }),
+            CredentialRef::Password,
+        ),
+        calendar: None,
+        semantics: MailSemantics::folders(),
+        signatures: Some(json!({"ana@example.com": {"html": "<p>Ana</p>"}})),
+        icon: None,
+        choices: [("sync_days".into(), json!("all"))].into_iter().collect(),
+    }
+}
+
+fn about() -> About {
+    About {
+        exported_at: 1_798_000_000,
+        app_version: "0.1.80".into(),
+        parts: vec![Part::Accounts, Part::Settings],
+    }
+}
+
+fn sign_in() -> SignIn {
+    SignIn {
+        holder: Holder::Account(1),
+        kind: "password".into(),
+        secret: "open sesame".into(),
+    }
+}
+
+fn writer(dir: &TempDir, password: Option<&str>) -> Writer {
+    let w = Writer::create(&dir.path().join("export"), &about(), password).unwrap();
+    w.account(&account(1, "ana@example.com")).unwrap();
+    w.setting("appearance/mode", &json!("dark")).unwrap();
+    w.theme("mine", "{}").unwrap();
+    w
+}
+
+fn made(dir: &TempDir, password: Option<&str>) -> PathBuf {
+    let path = dir.path().join("Hyperbox.hyperbox");
+    let w = writer(dir, password);
+    if password.is_some() {
+        w.sign_ins(&[sign_in()]).unwrap();
+    }
+    w.finish(&path, &|| true).unwrap();
+    path
+}
+
+fn open(path: &Path, password: Option<&str>) -> std::result::Result<Archive, OpenError> {
+    Archive::open(path, password, &path.with_extension("open"))
+}
+
+fn names(dir: &TempDir) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+fn check(archive: &Archive) {
+    assert_eq!(archive.about(), &about());
+    assert_eq!(archive.accounts().unwrap(), [account(1, "ana@example.com")]);
+    assert_eq!(
+        archive.settings().unwrap(),
+        [("appearance/mode".into(), json!("dark"))]
+    );
+    assert_eq!(archive.themes().unwrap(), [("mine".into(), "{}".into())]);
+}
+
+#[test]
+fn a_file_gives_back_what_went_in_and_leaves_nothing_beside_it() {
+    let dir = TempDir::new().unwrap();
+    let path = made(&dir, None);
+    assert!(!is_locked(&path).unwrap());
+    let archive = open(&path, None).unwrap();
+    check(&archive);
+    assert!(archive.sign_ins().unwrap().is_empty());
+    drop(archive);
+    assert_eq!(names(&dir), ["Hyperbox.hyperbox"]);
+}
+
+#[test]
+fn a_locked_file_needs_its_password_and_shows_nothing_without_it() {
+    let dir = TempDir::new().unwrap();
+    let path = made(&dir, Some("correct horse"));
+    let bytes = std::fs::read(&path).unwrap();
+    for clear in [&b"example.com"[..], b"sesame", b"SQLite", b"appearance"] {
+        assert!(!bytes.windows(clear.len()).any(|w| w == clear));
+    }
+    assert!(is_locked(&path).unwrap());
+    assert_eq!(open(&path, None).err(), Some(OpenError::Locked));
+    assert_eq!(open(&path, Some("")).err(), Some(OpenError::Locked));
+    assert_eq!(
+        open(&path, Some("wrong")).err(),
+        Some(OpenError::WrongPassword)
+    );
+    let archive = open(&path, Some("correct horse")).unwrap();
+    check(&archive);
+    assert_eq!(archive.sign_ins().unwrap(), [sign_in()]);
+    // The copy without the lock never has the sign-ins in clear.
+    let copy = std::fs::read(path.with_extension("open")).unwrap();
+    assert!(!copy.windows(6).any(|w| w == b"sesame"));
+    drop(archive);
+    assert_eq!(names(&dir), ["Hyperbox.hyperbox"]);
+}
+
+#[test]
+fn sign_ins_never_go_in_a_file_without_a_password() {
+    let dir = TempDir::new().unwrap();
+    for none in [None, Some("")] {
+        let w = writer(&dir, none);
+        assert_eq!(w.sign_ins(&[sign_in()]), Err(Error::NotLocked));
+    }
+    assert!(!format!("{:?}", sign_in()).contains("sesame"));
+}
+
+#[test]
+fn a_stopped_export_keeps_the_old_file_and_removes_only_its_own() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("Hyperbox.hyperbox");
+    std::fs::write(&path, "the last export").unwrap();
+    for password in [None, Some("p")] {
+        let w = writer(&dir, password);
+        assert!(w.finish(&path, &|| false).is_err());
+        drop(w);
+        assert_eq!(std::fs::read(&path).unwrap(), b"the last export");
+        assert_eq!(names(&dir), ["Hyperbox.hyperbox"]);
+    }
+}
+
+/// The file after `sql` ran on it.
+fn changed(sql: &str) -> std::result::Result<Archive, OpenError> {
+    let dir = TempDir::new().unwrap();
+    let path = made(&dir, None);
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(sql).unwrap();
+    drop(conn);
+    open(&path, None)
+}
+
+#[test]
+fn a_later_hyperbox_can_add_to_the_file() {
+    let archive = changed(
+        "CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT);
+         ALTER TABLE accounts ADD COLUMN pronouns TEXT;
+         UPDATE about SET value = '[\"accounts\",\"settings\",\"notes\"]' WHERE name = 'parts';",
+    )
+    .unwrap();
+    check(&archive);
+}
+
+#[test]
+fn a_file_of_a_later_format_asks_for_an_update() {
+    assert_eq!(
+        changed("PRAGMA user_version = 2").err(),
+        Some(OpenError::Newer)
+    );
+}
+
+#[test]
+fn a_file_with_code_or_wrong_rows_is_refused() {
+    for sql in [
+        "CREATE TRIGGER t AFTER INSERT ON settings BEGIN DELETE FROM settings; END",
+        "CREATE VIEW v AS SELECT 1",
+        "CREATE VIRTUAL TABLE v USING fts5(x)",
+        "CREATE TABLE t (a, b GENERATED ALWAYS AS (a + 1))",
+        "CREATE TABLE t (a CHECK (length(a) > 1))",
+        "CREATE INDEX i ON settings (lower(name)) WHERE name > 'a'",
+        "DROP TABLE accounts",
+        "DROP TABLE about",
+        "PRAGMA application_id = 7",
+        "PRAGMA user_version = 0",
+        "PRAGMA journal_mode = WAL",
+        "UPDATE accounts SET mail = 'no'",
+        "UPDATE accounts SET tone = 'x'",
+        "UPDATE accounts SET tone = 4000",
+        "UPDATE about SET value = 'soon' WHERE name = 'exported_at'",
+    ] {
+        assert_eq!(changed(sql).err(), Some(OpenError::Damaged), "{sql}");
+    }
+}
+
+/// Reads everything: no file may panic.
+fn read_all(archive: &Archive) {
+    let _ = archive.settings();
+    let _ = archive.themes();
+    let _ = archive.sign_ins();
+    let _ = archive.accounts();
+}
+
+#[test]
+fn changed_and_cut_files_never_panic() {
+    let dir = TempDir::new().unwrap();
+    let path = made(&dir, None);
+    let good = std::fs::read(&path).unwrap();
+    let bad = dir.path().join("bad.hyperbox");
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let mut random = move |below: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % below as u64) as usize
+    };
+    for round in 0..600 {
+        let mut bytes = good.clone();
+        if round % 4 == 0 {
+            bytes.truncate(random(good.len()));
+        } else {
+            for _ in 0..=random(12) {
+                let at = random(bytes.len());
+                bytes[at] = random(256) as u8;
+            }
+        }
+        std::fs::write(&bad, &bytes).unwrap();
+        if let Ok(archive) = open(&bad, None) {
+            read_all(&archive);
+        }
+    }
+}
+
+#[test]
+fn a_changed_or_cut_locked_file_is_damaged() {
+    let dir = TempDir::new().unwrap();
+    let path = made(&dir, Some("p"));
+    let good = std::fs::read(&path).unwrap();
+    let mut flipped = good.clone();
+    let last = flipped.len() - 40;
+    flipped[last] ^= 1;
+    for bytes in [&good[..good.len() - 100], &good[..60], &flipped] {
+        std::fs::write(&path, bytes).unwrap();
+        assert_eq!(open(&path, Some("p")).err(), Some(OpenError::Damaged));
+    }
+    assert_eq!(names(&dir), ["Hyperbox.hyperbox"]);
+}
+
+#[test]
+fn other_files_are_not_hyperbox_files() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("x.hyperbox");
+    for bytes in [&b""[..], b"PK\x03\x04", b"SQLite format 3\0"] {
+        std::fs::write(&path, bytes).unwrap();
+        assert_eq!(open(&path, None).err(), Some(OpenError::Damaged));
+    }
+    std::fs::remove_file(&path).unwrap();
+    assert!(matches!(open(&path, None).err(), Some(OpenError::Io(_))));
+}
+
+/// A file that the first release of the format wrote: every later Hyperbox reads it.
+/// `HYPERBOX_BLESS=1` writes it, for a new format version only.
+#[test]
+fn the_first_format_still_reads() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/file/v1.hyperbox");
+    let dir = TempDir::new().unwrap();
+    if std::env::var_os("HYPERBOX_BLESS").is_some() {
+        std::fs::create_dir_all(fixture.parent().unwrap()).unwrap();
+        std::fs::copy(made(&dir, None), &fixture).unwrap();
+    }
+    let path = dir.path().join("v1.hyperbox");
+    std::fs::copy(&fixture, &path).unwrap();
+    check(&open(&path, None).unwrap());
+}

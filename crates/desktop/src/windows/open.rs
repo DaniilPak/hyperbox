@@ -26,9 +26,16 @@ pub async fn open_file(path: &Path, ask: bool) -> Result<(), String> {
     }
 }
 
-/// Shows the folder of `path` in Explorer, with the file selected.
+/// Shows the folder of `path` in Explorer, with the file selected. Explorer wants the quotes
+/// around the path only: with the whole argument in quotes, as `args` writes one that has a
+/// space, it opens Documents.
 pub async fn show_in_folder(path: &Path) -> Result<(), String> {
-    let mut select = std::ffi::OsString::from("/select,");
+    let mut select = std::ffi::OsString::from("/select,\"");
     select.push(path);
-    start("explorer.exe", &[select]).await
+    select.push("\"");
+    tokio::process::Command::new("explorer.exe")
+        .raw_arg(select)
+        .spawn()
+        .map(drop)
+        .map_err(|e| format!("explorer.exe did not start: {e}"))
 }

@@ -161,7 +161,7 @@ Item {
             { what: "the mail: the app's groups, then the Settings sections", until: () => box.opened, then: () => {
                 check(titles() === "Workspace,Appearance,Settings" || titles() === "Workspace,Appearance,Booking,Settings", "the sections come last, got " + titles())
                 const names = labels("Settings")
-                check(names.length === 10 && names[0] === "General" && names[1] === "Appearance" && names[2] === "Keyboard" && names[9] === "About", "every section in order, got " + names)
+                check(names.length === 11 && names[0] === "General" && names[1] === "Appearance" && names[2] === "Keyboard" && names[4] === "Import and export" && names[10] === "About", "every section in order, got " + names)
                 type("theme")
             } },
             { what: "theme finds Appearance", until: () => box.query === "theme", then: () => {

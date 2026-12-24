@@ -1,5 +1,6 @@
 //! One time-zone database: the expansion in `hyperbox-ical` and the app read
-//! zone offsets from the same tzdb, the system zoneinfo through one jiff.
+//! zone offsets from the same tzdb, through one jiff: the system zoneinfo, or on Windows,
+//! which has none, the copy that jiff bundles.
 
 use hyperbox_core::contract::calendar::{CalendarRange, When};
 use hyperbox_ical::{expand, parse};
@@ -63,10 +64,11 @@ fn an_offset_computed_in_both_places_agrees() {
 }
 
 /// Both crates use one jiff, so one tzdb: every Hyperbox crate in the lock file names the same
-/// jiff, and the app and this crate read the system zoneinfo. A dependency may bring another
-/// jiff (rmcp takes jiff 1 for timestamps only, with no time zone database).
+/// jiff. Each crate that reads zones takes the system zoneinfo and, where the platform has none
+/// (Windows), jiff's copy. `tzdb-bundle-always` would put that copy in every build. A dependency
+/// may bring another jiff (rmcp takes jiff 1 for timestamps only, with no time zone database).
 #[test]
-fn the_app_and_this_crate_use_one_jiff_on_the_system_zoneinfo() {
+fn every_crate_uses_one_jiff_and_one_time_zone_database() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let lock = std::fs::read_to_string(format!("{root}/Cargo.lock")).unwrap();
     let mut ours = std::collections::BTreeSet::new();
@@ -82,10 +84,25 @@ fn the_app_and_this_crate_use_one_jiff_on_the_system_zoneinfo() {
         );
     }
     assert_eq!(ours.len(), 1, "one jiff for the Hyperbox crates: {ours:?}");
-    for manifest in ["crates/app/Cargo.toml", "crates/ical/Cargo.toml"] {
-        let text = std::fs::read_to_string(format!("{root}/{manifest}")).unwrap();
-        let line = text.lines().find(|l| l.starts_with("jiff ")).unwrap();
-        assert!(line.contains("\"tzdb-zoneinfo\""), "{manifest}: {line}");
-        assert!(!line.contains("tzdb-bundle"), "{manifest}: {line}");
+    let mut readers = 0;
+    for folder in std::fs::read_dir(format!("{root}/crates")).unwrap() {
+        let manifest = folder.unwrap().path().join("Cargo.toml");
+        let Ok(text) = std::fs::read_to_string(&manifest) else {
+            continue;
+        };
+        for line in text
+            .lines()
+            .filter(|l| l.starts_with("jiff ") && l.contains("tzdb-"))
+        {
+            let manifest = manifest.display();
+            assert!(line.contains("\"tzdb-zoneinfo\""), "{manifest}: {line}");
+            assert!(
+                line.contains("\"tzdb-bundle-platform\""),
+                "{manifest}: {line}"
+            );
+            assert!(!line.contains("tzdb-bundle-always"), "{manifest}: {line}");
+            readers += 1;
+        }
     }
+    assert!(readers >= 2, "the app and this crate read zones: {readers}");
 }

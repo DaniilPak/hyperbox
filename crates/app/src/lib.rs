@@ -26,6 +26,7 @@ mod file_url;
 pub mod fold_rule;
 pub mod graphics;
 pub mod html;
+pub mod hyperbox_file;
 pub mod install;
 pub mod instance;
 mod invitation_card;

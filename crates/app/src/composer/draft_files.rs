@@ -349,6 +349,7 @@ impl qobject::Composer {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn a_folder_zips_its_files_and_subfolders_but_no_links() {
         let home = tempfile::tempdir().unwrap();

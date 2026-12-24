@@ -7,12 +7,16 @@
 - To drive the pointer, start `wscript.exe` with a hidden PowerShell from the scheduled task (a `.cmd` task opens a console window that takes the click and the focus). Check `WindowFromPoint` and the foreground window first.
 - Windows does not draw a menu of a process that is not in the foreground: only a real click checks the tray menu.
 - A debug build is a console program. For a screenshot, set a copy's PE subsystem byte to 2 (GUI).
+- Run a QML test there: copy `qml/QtTest`, `Qt6Test.dll` and `Qt6QuickTest.dll` from Qt for Windows next to `hyperbox-capture.exe`, put the sources in `C:\<the build's path>`, and set `HYPERBOX_CAPTURE_PLATFORM=windows` and `QT_QUICK_CONTROLS_STYLE=Fusion`, with no `HYPERBOX_QML_SOURCE`.
+- Windows has no zoneinfo folder. A crate that reads time zones takes jiff's `tzdb-bundle-platform` beside `tzdb-zoneinfo`; without it every named zone fails, and events do not show or come in. A test in `crates/ical/tests/zones.rs` checks each manifest.
+- Explorer's `/select,` takes quotes around the path only (`raw_arg`): `args` quotes the whole argument when the path has a space, and Explorer then opens Documents.
 
 ## The cloud machine (`hb-win`)
 - `hb-win up` on agent-env makes a Windows Server 2025 server (1920 x 1080, user `hb` signed in, PowerShell over SSH) from the golden snapshot; `ssh win-cloud` reaches it. `hb-win down` at the end, always.
 - Copy a build with `scp -r <folder> win-cloud:C:/Users/hb/` (or a `.tgz` and `tar -xzf` there: faster).
 - The image has helpers in `C:\hb`. `insession.ps1 <script.ps1> [args]` runs a script in the desktop session with no window (a scheduled task, as above) and waits: `powershell -File C:\hb\insession.ps1 C:\hb\start.ps1 C:\Users\hb\hyperbox\hyperbox.exe --demo` starts the app, `... C:\hb\shot.ps1 C:\Users\hb\shot.png` takes a screenshot (then `scp` it back and look at it), `... C:\hb\resolution.ps1 1280 800` changes the screen size.
 - The server is not activated (Windows Server with no key): it works, with a watermark after a while.
+- It signs in by itself with no password, so the Credential Manager refuses to keep a secret (error 1312). For a keyring test, make a local user with a password and run the test as that user in a scheduled task (`-User`, `-Password`).
 
 ## Title bar
 - With "Hide the title bar" on, the app draws the window buttons (`WindowButtons.qml`) at the window's top-right corner, on the line of that header's actions; each header keeps `WindowFrame.buttonsRoom` free. `WindowButtonsApp.qml` prints `under:` for any control under the buttons.

@@ -1,3 +1,4 @@
+// env: QV4_GC_TIMELIMIT=0
 import QtQuick
 import QtTest
 import Hyperbox

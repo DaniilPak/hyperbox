@@ -1,0 +1,186 @@
+//! Writes a file: the rows go into a working file, and [`Writer::finish`] makes the person's
+//! file from it in one step, so a file with the chosen name is always complete.
+
+use std::fs::{File, OpenOptions};
+use std::io::{BufReader, BufWriter};
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, params};
+use serde_json::Value;
+
+use super::rows::{About, AccountRow, SignIn};
+use super::schema::{APPLICATION_ID, SCHEMA, VERSION};
+use super::{Error, Result, lock};
+
+/// A file that is being made. Dropping it removes the working file.
+pub struct Writer {
+    /// `None` only while the writer goes away.
+    conn: Option<Connection>,
+    working: PathBuf,
+    /// Encrypts the file; `None` for a file that anyone can open.
+    password: Option<String>,
+}
+
+impl Writer {
+    /// Starts a file. `working` is the path of the working file, in a folder that only the
+    /// person can read; one that is there from a run that ended early is replaced.
+    pub fn create(working: &Path, about: &About, password: Option<&str>) -> Result<Self> {
+        remove(working)?;
+        private_file(working)?;
+        let conn = Connection::open(working)?;
+        // The working file is made again after a crash: no journal, no waits for the disk.
+        conn.pragma_update(None, "journal_mode", "OFF")?;
+        conn.pragma_update(None, "synchronous", "OFF")?;
+        conn.pragma_update(None, "application_id", APPLICATION_ID)?;
+        conn.pragma_update(None, "user_version", VERSION)?;
+        conn.execute_batch(SCHEMA)?;
+        let writer = Self {
+            conn: Some(conn),
+            working: working.to_owned(),
+            password: password.filter(|p| !p.is_empty()).map(str::to_owned),
+        };
+        writer.about(about)?;
+        Ok(writer)
+    }
+
+    fn conn(&self) -> &Connection {
+        self.conn.as_ref().expect("the working file is open")
+    }
+
+    fn about(&self, about: &About) -> Result<()> {
+        for (name, value) in [
+            ("exported_at", about.exported_at.to_string()),
+            ("app_version", about.app_version.clone()),
+            ("parts", serde_json::to_string(&about.parts)?),
+        ] {
+            self.conn().execute(
+                "INSERT INTO about (name, value) VALUES (?1, ?2)",
+                params![name, value],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// `name`: "category/key".
+    pub fn setting(&self, name: &str, value: &Value) -> Result<()> {
+        self.conn().execute(
+            "INSERT OR REPLACE INTO settings (name, value) VALUES (?1, ?2)",
+            params![name, value.to_string()],
+        )?;
+        Ok(())
+    }
+
+    pub fn theme(&self, name: &str, theme: &str) -> Result<()> {
+        self.conn().execute(
+            "INSERT OR REPLACE INTO themes (name, value) VALUES (?1, ?2)",
+            params![name, theme],
+        )?;
+        Ok(())
+    }
+
+    /// Adds an account after the ones before it: the person's order.
+    pub fn account(&self, a: &AccountRow) -> Result<()> {
+        let json = |v: &Option<Value>| v.as_ref().map(Value::to_string);
+        let calendar = a.calendar.as_ref().map(serde_json::to_string).transpose()?;
+        self.conn().execute(
+            "INSERT INTO accounts (id, place, address, name, tone, profile, sender_name, identities,
+                 mail, submit, calendar, semantics, signatures, icon, choices)
+             VALUES (?1, (SELECT COUNT(*) FROM accounts), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+                 ?11, ?12, ?13, ?14)",
+            params![
+                a.key,
+                a.address,
+                a.name,
+                a.tone,
+                serde_json::to_string(&a.profile)?,
+                a.sender_name,
+                serde_json::to_string(&a.identities)?,
+                serde_json::to_string(&a.mail)?,
+                serde_json::to_string(&a.submit)?,
+                calendar,
+                serde_json::to_string(&a.semantics)?,
+                json(&a.signatures),
+                json(&a.icon),
+                serde_json::to_string(&a.choices)?,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Adds the sign-ins. A file without a password refuses them.
+    pub fn sign_ins(&self, list: &[SignIn]) -> Result<()> {
+        let password = self.password.as_deref().ok_or(Error::NotLocked)?;
+        let mut sealed = Vec::new();
+        lock::encrypt(
+            serde_json::to_vec(list)?.as_slice(),
+            &mut sealed,
+            password,
+            &|| true,
+        )?;
+        let conn = self.conn();
+        conn.execute("DELETE FROM sign_ins", [])?;
+        conn.execute("INSERT INTO sign_ins (data) VALUES (?1)", params![sealed])?;
+        Ok(())
+    }
+
+    /// Makes the person's file: a part file beside `target`, which takes its name when it is
+    /// complete and on the disk. A file with that name is replaced only then. `go_on` returns
+    /// `false` to stop; the part file goes. Gives the file's size.
+    pub fn finish(&self, target: &Path, go_on: &dyn Fn() -> bool) -> Result<u64> {
+        self.conn().cache_flush()?;
+        let name = target
+            .file_name()
+            .ok_or_else(|| Error::Io("the file has no name".into()))?;
+        let part = target.with_file_name(format!(
+            ".{}.{}.part",
+            name.to_string_lossy(),
+            std::process::id()
+        ));
+        let made = self.write_part(&part, go_on).and_then(|size| {
+            std::fs::rename(&part, target)?;
+            Ok(size)
+        });
+        if made.is_err() {
+            let _ = std::fs::remove_file(&part);
+        }
+        made
+    }
+
+    fn write_part(&self, part: &Path, go_on: &dyn Fn() -> bool) -> Result<u64> {
+        remove(part)?;
+        let mut from = BufReader::new(File::open(&self.working)?);
+        let mut to = private_file(part)?;
+        match &self.password {
+            Some(password) => lock::encrypt(from, BufWriter::new(&mut to), password, go_on)?,
+            None => lock::copy(&mut from, &mut to, go_on)?,
+        }
+        to.sync_all()?;
+        Ok(to.metadata()?.len())
+    }
+}
+
+impl Drop for Writer {
+    fn drop(&mut self) {
+        drop(self.conn.take());
+        let _ = std::fs::remove_file(&self.working);
+    }
+}
+
+fn remove(path: &Path) -> Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+/// A new file that only the person can read. It must not be there.
+pub fn private_file(path: &Path) -> Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    Ok(options.open(path)?)
+}

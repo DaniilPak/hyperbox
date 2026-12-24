@@ -655,6 +655,38 @@ Window {
         }
         onChanged: category => settingsView.item?.pages.reloadSettings(category)
     }
+    Settings {
+        id: viewPrefs
+        location: AppInfo.settingsFile
+        category: "viewOptions"
+    }
+    // Settings of a Hyperbox file (docs/adr/0030): more of them than an agent may change. The import
+    // can end with its page gone, so what it brought is written here.
+    MovedSettings {
+        id: movedSettings
+        stores: ({ appearance: appearanceSettings, compose: composeSettings, privacy: privacySettings,
+                   notifications: notificationPrefs, booking: bookingPrefs, advanced: advancedSettings,
+                   keyboard: keyboardSettings, updates: updatePrefs, viewOptions: viewPrefs })
+        onWritten: (category, name, value) => {
+            const key = category + "/" + name
+            if (key === "booking/notify") Booking.setNotify(value)
+            else if (key === "compose/undoSend") Composer.setUndoWindow(value)
+            else if (key === "privacy/imagesFrom") shell.item?.showImagesFrom(value)
+            else if (key === "viewOptions/views") shell.item?.showViews(value)
+            else if (category === "compose") shell.item?.compose.showSetting(name, value)
+        }
+        onChanged: category => {
+            if (category === "keyboard") KeymapEngine.load(Platform.nativeMenuBar, keyboardSettings.preset, keyboardSettings.keymap)
+            settingsView.item?.pages.reloadSettings(category)
+        }
+    }
+    readonly property string importState: mailOpen ? HyperboxFile.importState : "{}"
+    onImportStateChanged: {
+        const answer = JSON.parse(importState)
+        if (answer.state !== "done") return
+        movedSettings.bring(answer.settings)
+        for (const word of answer.words) Spelling.addWord(word)
+    }
     function openAgentTarget(kind, account, target) {
         if (!shell.item) return
         bringToFront()
@@ -1109,6 +1141,7 @@ Window {
                 onBookingCompose: text => window.onMail(() => shell.item?.compose.newMessageWithText(text))
                 onBookingShareTimes: window.onMail(() => shell.item?.compose.shareBookingTimes("settings"))
                 themeState: appTheme
+                moved: movedSettings
                 onThemeEditRequested: (entry, copy) => window.editTheme(entry, copy)
                 onSignatureWindowRequested: (account, tone, address, name) => window.editSignature(account, tone, address, name)
                 onThemeImportRequested: source => themeImport.start(source)
@@ -1178,6 +1211,7 @@ Window {
             onItemChanged: window.holdSetup()
             sourceComponent: AddAccount {
                 firstRun: window.setupNeeded
+                everySetting: () => movedSettings.all()
                 // Google answered while the browser had the focus.
                 raiseWindow: () => window.bringToFront()
                 onKeepOpenChanged: window.holdSetup()

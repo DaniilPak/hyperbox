@@ -5,6 +5,7 @@ import Hyperbox
 import Hyperbox.Ui
 import "../../../ui/tests/support"
 import "../../../ui/tests/support/reveal.js" as Scroll
+import "../qml"
 
 // Captures of each Settings page on the real window (Main.qml) in the demo. The out file's name
 // picks the page, the theme, the layout and the window size:
@@ -77,8 +78,26 @@ Item {
             if (page === "privacy" && state === "blocked") Qt.callLater(() => pages().privacy.blockRemoteImages = true)
             if (state === "note") Qt.callLater(() => pages().windowChosen = "90")
             if (state.startsWith("mac")) Qt.callLater(() => test.useMac(state))
-            main.openSettingsSection(page.charAt(0).toUpperCase() + page.slice(1))
+            main.openSettingsSection(page === "importexport" ? qsTr("Import and export") : page.charAt(0).toUpperCase() + page.slice(1))
+            if (page === "importexport") Qt.callLater(() => test.move())
         }
+    }
+    // Import and export in a state of the artboard's io-* views: importexport+running, +all, +none,
+    // +mismatch, +done, +full, +noapps; importexport+apps_<n> the same page with other mail apps.
+    FakeHyperboxFile { id: fakeFile }
+    function move() {
+        const p = pages().importExportPage
+        const all = () => { p.withSignIns = true; p.passwordField.text = p.repeatField.text = "correct horse" }
+        p.file = fakeFile
+        if (state !== "noapps") p.mailApps = [{ name: "Thunderbird", accounts: [{ address: "ana@example.com" }, { address: "ana@example.net" }] },
+                                              { name: "Evolution", accounts: [{ address: "ana@example.org" }] }]
+        if (["all", "running", "full"].includes(state)) all()
+        if (state === "none") p.withAccounts = p.withSettings = false
+        if (state === "mismatch") { p.withSignIns = true; p.passwordField.text = "correct horse"; p.repeatField.text = "correct hose" }
+        if (state === "running") fakeFile.exports({ state: "running" })
+        if (state === "done") fakeFile.exports({ state: "done", at: Date.now(), file: "/home/ana/Documents/Hyperbox 2026-12-23.hyperbox", folder: "Documents", size: 61440 })
+        if (state === "full") fakeFile.exports({ state: "full" })
+        if (["noapps", "running"].includes(state)) Qt.callLater(() => Scroll.reveal(p.appsButton))
     }
     // A system state on any desktop, as SystemSetup reads it on macOS:
     // mac_<notifications>_<login>_<mail>[_nobadge|_unread], such as general+mac_off_approval_other or

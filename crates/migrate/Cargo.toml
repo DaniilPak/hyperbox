@@ -1,15 +1,19 @@
 [package]
 name = "hyperbox-migrate"
-description = "Finds the accounts of other mail apps on this computer: their addresses and server settings, never their passwords. No Qt."
+description = "Brings a person's setup into Hyperbox: finds the accounts of other mail apps on this computer (never their passwords), and writes and reads the Hyperbox file. No Qt."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+# The lock of a Hyperbox file: the whole file is encrypted with the person's password (the age
+# format, scrypt).
+age = { version = "0.13", default-features = false }
 hyperbox-core.workspace = true
 # eM Client keeps its accounts in SQLite, read from an image in memory (`serialize`).
-rusqlite = { version = "0.40", features = ["bundled", "serialize"] }
+rusqlite = { version = "0.40", features = ["bundled", "limits", "serialize"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]

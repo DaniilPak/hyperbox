@@ -75,6 +75,9 @@ fn main() {
         } else {
             data
         };
+        // Code that reads the variable itself (the agents' file) uses the same folder.
+        // SAFETY: no other thread runs yet.
+        unsafe { std::env::set_var("HYPERBOX_DATA_DIR", &data) };
         hyperbox::service::set_mode(hyperbox::service::Mode::Real {
             data,
             offline: true,
