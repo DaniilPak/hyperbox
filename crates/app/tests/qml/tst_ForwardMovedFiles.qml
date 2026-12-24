@@ -28,7 +28,7 @@ Item {
         Composer.originalFiles(message, JSON.stringify([
             file(path, { name: path.split("/").pop(), mimeType: "application/octet-stream" }),
             file(image, { name: image.split("/").pop(), mimeType: "image/png", contentId: "logo@example.com" }),
-        ]), "")
+        ]), "", "")
     }
     function save() {
         saved = null

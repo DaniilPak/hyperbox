@@ -3,7 +3,7 @@
 //! quoted HTML. The bytes come from the server once (from the Outbox while a pending original is
 //! still there) and wait in private files until the draft writer imports them like any added
 //! file.
-use super::original::Original;
+use super::original::{self, Named, Original};
 use super::*;
 use hyperbox_core::contract::model::{DraftAttachment, MessageMeta};
 use serde_json::Value;
@@ -11,8 +11,98 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
+/// Why the original or its files are not there.
+#[derive(Debug)]
+pub(super) enum Missing {
+    /// The body did not come.
+    Body(Error),
+    /// A pending original left the Outbox before the sync named its copy: its files are only on
+    /// the server now. `shown`: its HTML shows some of them.
+    NotInSent { shown: bool },
+    /// The files did not come. `shown`: as above.
+    Files { error: Error, shown: bool },
+}
+
+impl Missing {
+    /// Whether a later try can bring it: the network or the server comes back, or the sync names
+    /// the copy.
+    pub(super) fn passes(&self) -> bool {
+        matches!(
+            self,
+            Self::NotInSent { .. }
+                | Self::Body(Error::Offline(_) | Error::Server { .. })
+                | Self::Files {
+                    error: Error::Offline(_) | Error::Server { .. },
+                    ..
+                }
+        )
+    }
+
+    /// The words for the person. A reply carries no files and can leave without its quote, or
+    /// without the images that its quote shows.
+    pub(super) fn text(&self, kind: Kind) -> &'static str {
+        let error = match self {
+            Self::NotInSent { shown: false } | Self::Files { shown: false, .. }
+                if kind.is_reply() =>
+            {
+                return "";
+            }
+            Self::NotInSent { .. } => {
+                return "Hyperbox can add its files once the message is in Sent.";
+            }
+            Self::Files { .. } if kind.is_reply() => {
+                return "Hyperbox could not download the images of the original message. The reply is sent without them.";
+            }
+            Self::Body(error) | Self::Files { error, .. } => error,
+        };
+        match (error, kind.is_reply()) {
+            (_, true) => {
+                "Hyperbox could not download the original message. The reply is sent without it."
+            }
+            (Error::Offline(_), false) => {
+                "Hyperbox could not download the original message. Connect to the internet to forward it."
+            }
+            (Error::Auth(_), false) => {
+                "Hyperbox could not download the original message. Sign in to its account to forward it."
+            }
+            (Error::Server { .. }, false) => {
+                "Hyperbox could not download the original message. It tries again."
+            }
+            (_, false) => "Hyperbox could not find the original message.",
+        }
+    }
+}
+
+/// The files of the original that `named` names, once its body is on this computer. `text_here`
+/// runs when the body is and the files, which take as long as the whole mail, are not.
+pub(super) async fn load(
+    s: &Service,
+    named: Option<Named>,
+    text_here: impl FnOnce(),
+) -> std::result::Result<Vec<Value>, Missing> {
+    let missing = |missing: Missing| {
+        log::warn!("the original did not load: {missing:?}");
+        missing
+    };
+    let named = named.ok_or_else(|| Missing::Body(Error::NotFound("no original".into())))?;
+    let original = original::downloaded(&s.engine, named)
+        .await
+        .map_err(|e| missing(Missing::Body(e)))?;
+    if original.meta.attachments.is_empty() {
+        return Ok(Vec::new());
+    }
+    text_here();
+    let shown = original.meta.attachments.iter().any(|a| a.inline);
+    read(s, &original).await.map_err(|e| {
+        missing(match e {
+            Error::NotFound(_) if original.preview.is_some() => Missing::NotInSent { shown },
+            error => Missing::Files { error, shown },
+        })
+    })
+}
+
 /// `Error::NotFound` for a pending original that left the Outbox before its copy is known.
-pub(super) async fn read(s: &Service, original: &Original) -> Result<Vec<Value>> {
+async fn read(s: &Service, original: &Original) -> Result<Vec<Value>> {
     let draft = match original.preview {
         Some(outbox) => s.engine.outbox_draft(outbox).await?,
         None => {
@@ -120,6 +210,43 @@ mod tests {
             file_url(Path::new("/run/a b/é.png")),
             "file:///run/a%20b/%C3%A9.png"
         );
+    }
+
+    /// A forward always says why it waits. A reply says it only when it loses something.
+    #[test]
+    fn a_missing_original_says_what_it_means_for_the_composition() {
+        let body = Missing::Body;
+        let files = |error, shown| Missing::Files { error, shown };
+        let offline = || Error::Offline("secret".into());
+        let busy = || Error::Server {
+            message: "secret".into(),
+            retry_after: None,
+        };
+        let gone = || Error::NotFound("secret".into());
+        let cases = [
+            (body(offline()), true),
+            (body(busy()), true),
+            (body(gone()), false),
+            (body(Error::Auth("secret".into())), false),
+            (files(busy(), false), true),
+            (files(gone(), false), false),
+            (Missing::NotInSent { shown: false }, true),
+        ];
+        for (missing, passes) in cases {
+            let text = missing.text(Kind::Forward);
+            assert!(text.starts_with("Hyperbox "), "{missing:?}: {text}");
+            assert!(!text.contains("secret") && text.ends_with('.'), "{text}");
+            assert_eq!(missing.passes(), passes, "{missing:?}");
+        }
+        assert_eq!(Missing::NotInSent { shown: false }.text(Kind::Reply), "");
+        assert_eq!(files(busy(), false).text(Kind::Reply), "");
+        for lost in [body(offline()), body(busy()), body(gone())] {
+            assert!(lost.text(Kind::ReplyAll).ends_with("sent without it."));
+        }
+        // The quote is there: only its images are not.
+        for lost in [files(offline(), true), files(busy(), true)] {
+            assert!(lost.text(Kind::Reply).ends_with("sent without them."));
+        }
     }
 
     #[test]

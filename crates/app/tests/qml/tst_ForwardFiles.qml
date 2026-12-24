@@ -45,6 +45,15 @@ Item {
         return find(root, i => i.visible && i.text === label && i.clicked !== undefined)
     }
     function replyBar() { return find(shell, i => i.forwardClicked !== undefined && i.name !== undefined) }
+    // Scrolls to the reply bar, in the same step as the click: once the mail is laid out, the bar is
+    // below the window's edge, and a click there reaches nothing.
+    function forwardInView() {
+        const item = button(replyBar(), "Forward")
+        if (!item) return false
+        shell.messageStack.revealItem(replyBar())
+        const y = item.mapToItem(shell, 0, 0).y
+        return y >= 0 && y + item.height <= shell.height
+    }
 
     Connections {
         target: Composer
@@ -63,7 +72,7 @@ Item {
         steps: [
             { what: "the demo receipt is listed", until: () => receiptRow() >= 0,
               then: () => shell.listPane.currentIndex = receiptRow() },
-            { what: "the receipt opens with its Forward button", until: () => shell.thread?.subject === "Your receipt from Flyrail" && button(replyBar(), "Forward"),
+            { what: "the receipt opens with its Forward button", until: () => shell.thread?.subject === "Your receipt from Flyrail" && forwardInView(),
               then: () => click(button(replyBar(), "Forward")) },
             { what: "Forward opens and the original's files arrive", until: () => compose.replying && reply.mode === "forward" && test.originals !== null && test.files.length > 0,
               then: () => {

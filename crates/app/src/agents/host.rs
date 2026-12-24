@@ -945,7 +945,7 @@ impl Host for AppHost {
                     "reply_all" => Kind::ReplyAll,
                     _ => Kind::Forward,
                 };
-                let (thread, meta, _) = s
+                let (thread, meta, body) = s
                     .read(move |store| store.message(MessageId(message)))
                     .await?;
                 let account = s
@@ -954,7 +954,8 @@ impl Host for AppHost {
                 let own = self.own_addresses();
                 let own: Vec<&str> = own.iter().map(String::as_str).collect();
                 let from = compose::sender::reply_from(&account, &meta);
-                let start = Start::of(kind, &meta, &own, from);
+                // The composer gets the original's files when the person opens the draft.
+                let start = Start::of(kind, &meta, &own, from).loading(&meta, &body);
                 let mut state = serde_json::to_value(&start).unwrap_or_default();
                 state["account"] = json!(account.id.0);
                 state["recipients"] = json!(match kind {

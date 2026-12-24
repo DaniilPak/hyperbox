@@ -165,6 +165,30 @@ pub fn valid_address(email: &str) -> bool {
         })
 }
 
+/// What the composer waits for of its original when it opens (`Composer.loadOriginal` gets it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Loading {
+    #[default]
+    Nothing,
+    /// The body is here and names files.
+    Files,
+    /// The body is not on this computer. Its files are not known either.
+    Body,
+}
+
+impl Loading {
+    pub fn of(original: &MessageMeta, body: &MessageBody) -> Self {
+        if body.missing {
+            Self::Body
+        } else if original.attachments.is_empty() {
+            Self::Nothing
+        } else {
+            Self::Files
+        }
+    }
+}
+
 /// What the composer opens with, for QML.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -189,6 +213,7 @@ pub struct Start {
     pub from: String,
     /// The person got the original in Bcc (`in_bcc`): Reply all asks first.
     pub in_bcc: bool,
+    pub loading: Loading,
 }
 
 impl Start {
@@ -205,6 +230,7 @@ impl Start {
             message: -1,
             from: String::new(),
             in_bcc: false,
+            loading: Loading::Nothing,
         }
     }
 
@@ -235,6 +261,15 @@ impl Start {
             message: original.id.0,
             from,
             in_bcc: in_bcc(original, own),
+            loading: Loading::Nothing,
+        }
+    }
+
+    /// With what the composer waits for of `original` and its `body`.
+    pub fn loading(self, original: &MessageMeta, body: &MessageBody) -> Self {
+        Self {
+            loading: Loading::of(original, body),
+            ..self
         }
     }
 }

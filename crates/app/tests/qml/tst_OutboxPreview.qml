@@ -51,8 +51,7 @@ Item {
     property string draftId
     property bool draftSaved: false
     property real fileOutbox: -1
-    property var replyFiles: null
-    property var forwardFiles: null
+    property var originalFiles: null
 
     function check(ok, what) {
         if (!ok) console.error("FAIL: " + what)
@@ -110,10 +109,8 @@ Item {
         function onDraftFailed(id, revision, text) {
             if (id === test.draftId) test.check(false, "the draft with a file was not saved: " + text)
         }
-        function onOriginalFiles(message, json, error) {
-            if (test.fileOutbox < 0 || message !== -(test.fileOutbox + 1)) return
-            if (test.replyFiles === null) test.replyFiles = { json, error }
-            else test.forwardFiles = { json, error }
+        function onOriginalFiles(message, json, error, replyError) {
+            if (test.fileOutbox >= 0 && message === -(test.fileOutbox + 1)) test.originalFiles = { json, error, replyError }
         }
         function onOutboxJsonChanged() {
             test.changes++
@@ -340,17 +337,11 @@ Item {
                   subject: "Redlines", text: "The redlines are attached.", undoMs: 0
               })) },
             { what: "it leaves before its copy syncs", until: () => test.fileOutbox >= 0 && test.ended(test.fileOutbox, "sent"),
-              then: () => Composer.start("reply", -(test.fileOutbox + 1)) },
-            { what: "a reply to it needs none of its files and says nothing", until: () => test.replyFiles !== null,
-              then: () => {
-                  test.check(test.replyFiles.json === "[]" && test.replyFiles.error === "",
-                             "no files and no error, got " + JSON.stringify(test.replyFiles))
-                  Composer.start("forward", -(test.fileOutbox + 1))
-              } },
-            { what: "a forward of it says when its files can come", until: () => test.forwardFiles !== null,
-              then: () => test.check(test.forwardFiles.json === "[]"
-                                     && test.forwardFiles.error === "Hyperbox can add its files once the message is in Sent",
-                                     "the words for a forward, got " + JSON.stringify(test.forwardFiles)) },
+              then: () => Composer.loadOriginal(-(test.fileOutbox + 1)) },
+            { what: "a forward of it says when its files can come, and a reply needs none of them", until: () => test.originalFiles !== null,
+              then: () => test.check(test.originalFiles.json === "" && test.originalFiles.replyError === ""
+                                     && test.originalFiles.error === "Hyperbox can add its files once the message is in Sent.",
+                                     "the words for a forward alone, got " + JSON.stringify(test.originalFiles)) },
         ]
     }
 }

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use hyperbox::compose::{Kind, Request, Start};
 use hyperbox::composer::drafts::editor_draft;
-use hyperbox::composer::original::{Named, for_send, original};
+use hyperbox::composer::original::{Named, Taken, downloaded, for_send, original, to_send};
 use hyperbox::composer::{OutboxJson, hold};
 use hyperbox::service::staged::{ServerCopy, Stage, Staged};
 use hyperbox::view::{self, MessageView};
@@ -1352,5 +1352,119 @@ async fn a_pending_message_answers_as_its_synced_copy() {
     assert_eq!(gone.meta.id, MessageId(pending));
     assert_eq!(gone.preview, Some(outbox), "the preview stands in");
     assert_eq!(gone.answers, Some(lina.id), "the message it answered");
+    t.engine.shutdown().await;
+}
+
+/// Lina's message `m1` with a PDF, synced as its headers only: what an IMAP Account has until the
+/// body downloads. `body_down` holds the download back.
+async fn headers_only(down: Option<Error>) -> (Setup, MessageId) {
+    let fake = Fake::new(gmail_folders());
+    let summary = fake.summary(1, 1_800_000_000);
+    fake.page(vec![summary], "c1", false);
+    {
+        let mut script = fake.script();
+        script.send_keeps_copy = true;
+        script.body_down = down;
+        script.bodies.insert("m1".into(), with_plan());
+    }
+    let t = setup(gmail_account(), fake).await;
+    t.start();
+    run_for(1).await;
+    let id = t.find(1).await.1.id;
+    (t, id)
+}
+
+fn with_plan() -> Vec<u8> {
+    concat!(
+        "From: Lina Haddad <lina@example.com>\r\n",
+        "To: omar@example.org\r\n",
+        "Subject: Flight change\r\n",
+        "Message-ID: <m1@example.com>\r\n",
+        "Date: Mon, 9 Nov 2026 09:00:00 +0000\r\n",
+        "MIME-Version: 1.0\r\n",
+        "Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n",
+        "--b\r\nContent-Type: text/plain\r\n\r\nThe gate moved to B1.\r\n",
+        "--b\r\nContent-Type: application/pdf; name=\"plan.pdf\"\r\n",
+        "Content-Disposition: attachment; filename=\"plan.pdf\"\r\n",
+        "Content-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQK\r\n--b--\r\n",
+    )
+    .into()
+}
+
+/// A forward is its original: while the body is not on this computer, or the original's files are
+/// not in the draft yet, the send is refused and nothing goes to the Outbox. A reply leaves
+/// without its quote, as the composer says it does.
+#[tokio::test(start_paused = true)]
+async fn a_forward_never_leaves_without_its_original() {
+    let offline = Error::Offline("no network".into());
+    let (t, id) = headers_only(Some(offline)).await;
+    let named = Named::of(id.0 as f64);
+    let forward = |files_added, quote_in_text| Taken {
+        kind: Kind::Forward,
+        files_added,
+        quote_in_text,
+    };
+    assert!(
+        original(&t.engine, named.unwrap())
+            .await
+            .unwrap()
+            .body
+            .missing,
+        "the test needs a message without its body"
+    );
+
+    let refused = to_send(&t.engine, forward(false, false), named, None).await;
+    let Err(Error::Invalid(text)) = refused.map(|_| ()) else {
+        panic!("a forward without its original was not refused");
+    };
+    assert!(text.contains("not downloaded"), "{text}");
+    let reply = Taken {
+        kind: Kind::Reply,
+        files_added: false,
+        quote_in_text: false,
+    };
+    assert!(
+        to_send(&t.engine, reply, named, None)
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    // The network is back: the body downloads, and the files are known.
+    t.fake.script().body_down = None;
+    let whole = downloaded(&t.engine, named.unwrap()).await.unwrap();
+    assert!(!whole.body.missing);
+    assert_eq!(whole.meta.attachments.len(), 1);
+    let refused = to_send(&t.engine, forward(false, false), named, None).await;
+    let Err(Error::Invalid(text)) = refused.map(|_| ()) else {
+        panic!("a forward without the original's files was not refused");
+    };
+    assert!(text.contains("attachments"), "{text}");
+    assert!(
+        to_send(&t.engine, forward(true, false), named, None)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    t.engine.shutdown().await;
+}
+
+/// `downloaded` waits for a body that is on its way, and tells why it did not come.
+#[tokio::test(start_paused = true)]
+async fn an_original_downloads_before_it_is_forwarded() {
+    let offline = Error::Offline("no network".into());
+    let (t, id) = headers_only(Some(offline.clone())).await;
+    let named = Named::Stored(id);
+    assert_eq!(downloaded(&t.engine, named).await.err(), Some(offline));
+
+    {
+        let mut script = t.fake.script();
+        script.body_down = None;
+        script.body_delay = Some(Duration::from_secs(5));
+    }
+    let whole = downloaded(&t.engine, named).await.unwrap();
+    assert!(!whole.body.missing);
+    assert!(whole.body.text.unwrap().contains("The gate moved to B1."));
+    assert_eq!(whole.meta.attachments[0].name, "plan.pdf");
     t.engine.shutdown().await;
 }

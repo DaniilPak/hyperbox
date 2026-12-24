@@ -113,12 +113,26 @@ pub mod qobject {
         /// What the composer opens with (`compose::Start` as JSON), after `start`.
         #[qsignal]
         fn started(self: Pin<&mut Composer>, json: QString);
-        /// The files of `message` that a reply or forward carries, after `started`:
+        /// The text of `message` is on this computer, and its files are on their way. After
+        /// loadOriginal and before `originalFiles`; a message with no files goes without it.
+        #[qsignal]
+        #[cxx_name = "originalText"]
+        fn original_text(self: Pin<&mut Composer>, message: f64);
+        /// The answer to loadOriginal: the files of `message` that a reply or forward carries, as
         /// JSON `[{ name, mimeType, size, sourceUrl, contentId? }]`; an entry with `contentId`
-        /// is an image its HTML shows. `error` is for people when they could not be read.
+        /// is an image its HTML shows. `json` is empty when the body or the files did not come
+        /// this time, and `null` when a later try cannot bring them. `forward_error` and
+        /// `reply_error` then say, for people, what that means for a forward and for a reply
+        /// (empty for a reply that loses nothing).
         #[qsignal]
         #[cxx_name = "originalFiles"]
-        fn original_files(self: Pin<&mut Composer>, message: f64, json: QString, error: QString);
+        fn original_files(
+            self: Pin<&mut Composer>,
+            message: f64,
+            json: QString,
+            forward_error: QString,
+            reply_error: QString,
+        );
         /// The answer to loadQuote: the quote of a reply or the forwarded message as the editor's
         /// HTML and as plain text, or both empty when the original could not be read.
         #[qsignal]
@@ -188,6 +202,12 @@ pub mod qobject {
         /// the people for `suggest` that waits.
         #[qinvokable]
         fn start(self: &Composer, kind: &QString, message: f64);
+        /// Downloads the body of `message`, which a composition answers or forwards, if it is not
+        /// on this computer (`originalText`), and reads its files. Always answers with
+        /// `originalFiles`.
+        #[qinvokable]
+        #[cxx_name = "loadOriginal"]
+        fn load_original(self: &Composer, message: f64);
         /// The quote that a reply (`kind` reply or replyAll) or a forward of `message` puts in its
         /// text when the person unfolds it. Answers with `quoteLoaded`.
         #[qinvokable]
@@ -502,6 +522,8 @@ struct SendOptions {
     /// What a reply answers when its original is a pending Message that is gone: the Message
     /// that one answered. A forward never falls back (`original::for_send`).
     fallback_message: Option<i64>,
+    /// The composer had the original's files (`original::Taken::files_added`).
+    files_added: bool,
 }
 
 /// A send that reached the Outbox.
@@ -699,51 +721,48 @@ impl qobject::Composer {
                         .account(meta.account)
                         .map(|a| sender::reply_from(&a, meta))
                         .unwrap_or_default();
-                    Start::of(kind, meta, &own, from)
+                    Start::of(kind, meta, &own, from).loading(meta, &original.body)
                 }
                 _ => Start::new_message(),
             });
-            let queued = match start {
+            match start {
                 Ok(start) => {
                     let json = to_json(&start);
-                    qt.queue(move |composer| composer.started(QString::from(json.as_str())))
+                    // The composer may be gone; then nobody waits for it.
+                    let _ =
+                        qt.queue(move |composer| composer.started(QString::from(json.as_str())));
                 }
-                Err(e) => {
-                    log::warn!("the composer did not open: {e}");
-                    Ok(())
-                }
+                Err(e) => log::warn!("the composer did not open: {e}"),
+            }
+        });
+    }
+
+    fn load_original(&self, message: f64) {
+        let qt = self.qt_thread();
+        let s = service();
+        s.spawn(async move {
+            // The composer may be gone; then nobody waits for these answers.
+            let text = qt.clone();
+            let files = original_files::load(s, Named::of(message), move || {
+                let _ = text.queue(move |composer| composer.original_text(message));
+            })
+            .await;
+            let (json, forward, reply) = match files {
+                Ok(files) => (to_json(&files), "", ""),
+                Err(missing) => (
+                    if missing.passes() { "" } else { "null" }.to_string(),
+                    missing.text(Kind::Forward),
+                    missing.text(Kind::Reply),
+                ),
             };
-            if queued.is_err() {
-                return;
-            }
-            if let Ok(Some(original)) = &original
-                && !original.meta.attachments.is_empty()
-            {
-                let (json, error) = match original_files::read(s, original).await {
-                    Ok(files) => (to_json(&files), String::new()),
-                    // A pending Message that left the Outbox before the sync named its copy: its
-                    // files are only on the server now. A reply carries none of them unless its
-                    // quote shows an image.
-                    Err(Error::NotFound(_)) if original.preview.is_some() => {
-                        let error = if kind.is_some_and(Kind::is_reply)
-                            && !original.meta.attachments.iter().any(|a| a.inline)
-                        {
-                            String::new()
-                        } else {
-                            "Hyperbox can add its files once the message is in Sent".to_string()
-                        };
-                        ("[]".to_string(), error)
-                    }
-                    Err(e) => (
-                        "[]".to_string(),
-                        format!("The original’s files did not load: {e}"),
-                    ),
-                };
-                // The composer may be gone; then nobody waits for these files.
-                let _ = qt.queue(move |composer| {
-                    composer.original_files(message, QString::from(&json), QString::from(&error))
-                });
-            }
+            let _ = qt.queue(move |composer| {
+                composer.original_files(
+                    message,
+                    QString::from(&json),
+                    QString::from(forward),
+                    QString::from(reply),
+                )
+            });
         });
     }
 
@@ -756,7 +775,7 @@ impl qobject::Composer {
                 (
                     Some(kind @ (Kind::Reply | Kind::ReplyAll | Kind::ReplyList | Kind::Forward)),
                     Some(named),
-                ) => original::original(&s.engine, named)
+                ) => original::downloaded(&s.engine, named)
                     .await
                     .map_err(|e| log::warn!("the quote did not load: {e}"))
                     .ok()
@@ -1026,9 +1045,13 @@ async fn send_composition(s: &Service, json: &str) -> Result<Queued> {
     let Some(record) = s.account(account) else {
         return Err(Error::Invalid("Choose an account to send from.".into()));
     };
-    let original = original::for_send(
+    let original = original::to_send(
         &s.engine,
-        request.kind,
+        original::Taken {
+            kind: request.kind,
+            files_added: options.files_added,
+            quote_in_text: request.quote_in_text,
+        },
         Named::of(request.message as f64),
         options
             .fallback_message

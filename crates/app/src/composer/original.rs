@@ -80,6 +80,63 @@ pub async fn for_send(
     }
 }
 
+/// What a send takes of its original.
+#[derive(Debug, Clone, Copy)]
+pub struct Taken {
+    pub kind: Kind,
+    /// The original's files are in the draft, or the person took them out: the composer had them.
+    pub files_added: bool,
+    /// The original's text is in the person's text already (`Request::quote_in_text`).
+    pub quote_in_text: bool,
+}
+
+/// The original that `named` names, with its body on this computer: a body that is still on the
+/// server downloads first (an IMAP sync brings the headers alone, and the body names the files).
+/// The error of the download when it did not come.
+pub async fn downloaded(engine: &Engine, named: Named) -> Result<Original> {
+    let known = original(engine, named).await?;
+    let Some(id) = known.answers.filter(|_| known.body.missing) else {
+        return Ok(known);
+    };
+    let (thread, _, _) = engine.read(move |store| store.message(id)).await?;
+    engine.fetch_expanded_bodies(thread, &[id]).await?;
+    let known = original(engine, named).await?;
+    if known.body.missing {
+        return Err(Error::Server {
+            message: "Hyperbox could not download the original message.".into(),
+            retry_after: None,
+        });
+    }
+    Ok(known)
+}
+
+/// The original that a send takes (`for_send`). A forward is its original: without the body or
+/// the files it does not leave. It waits for no download, as the sends go one after the other: the
+/// composer holds Send until it has them (`downloaded`), and this check is the last one. A reply
+/// can leave without its quote.
+pub async fn to_send(
+    engine: &Engine,
+    taken: Taken,
+    named: Option<Named>,
+    fallback: Option<MessageId>,
+) -> Result<Option<Original>> {
+    let original = for_send(engine, taken.kind, named, fallback).await?;
+    let Some(forwarded) = original.as_ref().filter(|_| taken.kind == Kind::Forward) else {
+        return Ok(original);
+    };
+    if forwarded.body.missing && !(taken.quote_in_text && taken.files_added) {
+        return Err(Error::Invalid(
+            "The original message is not downloaded yet. Wait, then send again.".into(),
+        ));
+    }
+    if !forwarded.meta.attachments.is_empty() && !taken.files_added {
+        return Err(Error::Invalid(
+            "The original’s attachments are not added yet. Wait, then send again.".into(),
+        ));
+    }
+    Ok(original)
+}
+
 /// `Ok(None)` for a Message that is gone.
 fn found<T>(result: Result<T>) -> Result<Option<T>> {
     match result {
