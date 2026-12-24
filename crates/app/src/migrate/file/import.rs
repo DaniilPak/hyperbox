@@ -1,8 +1,8 @@
 //! Brings a Hyperbox file in: what the page shows of it before the person chooses, and the
-//! import. Accounts and settings come in at once; events and mail go to [`super::restore`].
+//! import.
 
-use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use hyperbox_core::contract::model::Account;
@@ -10,9 +10,7 @@ use hyperbox_migrate::file::{AccountRow, Archive, OpenError, Part, SignIn};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::restore::{Store, takes_mail};
-use super::{Failed, Progress, Remap, Stop, Tell, accounts, blocking, settings};
-use crate::platform::disk;
+use super::{Failed, Remap, Stop, accounts, blocking, settings};
 use crate::service::{Joined, Service};
 use crate::themes;
 
@@ -31,8 +29,6 @@ pub struct Take {
     pub accounts: bool,
     pub sign_ins: bool,
     pub settings: bool,
-    pub events: bool,
-    pub mail: bool,
 }
 
 /// What came in.
@@ -51,10 +47,6 @@ pub struct Done {
     pub words: Vec<String>,
     /// The booking key that came in: the booking page starts with it.
     pub booking: Option<String>,
-    /// Messages that cannot go back: nothing tells them apart, or their service takes none.
-    pub mail_left_out: u64,
-    /// Events or mail wait for [`super::restore`].
-    pub restores: bool,
 }
 
 impl Done {
@@ -68,8 +60,6 @@ impl Done {
             "why": self.failed.first().map_or("", |(_, why)| why),
             "settings": settings,
             "words": self.words,
-            "mailLeftOut": self.mail_left_out,
-            "restores": self.restores,
         })
     }
 }
@@ -111,45 +101,29 @@ impl Opened {
         let known = usable()
             .filter(|r| accounts::here(r, here).is_some())
             .count();
-        let (mut mail, mut events) = (0, 0);
-        for row in self.rows.iter() {
-            mail += archive.mail_size(row.key)?.0;
-            events += archive.event_count(row.key)?;
-        }
         Ok(json!({
             "exportedAt": archive.about().exported_at,
             "parts": {
                 "accounts": has(Part::Accounts) && usable().next().is_some(),
                 "signIns": !self.sign_ins.is_empty(),
                 "settings": has(Part::Settings),
-                "events": events > 0,
-                "mail": mail > 0,
             },
             "accounts": usable().count(),
             "known": known,
-            "events": events,
-            "mail": mail,
         }))
     }
 }
 
-/// Takes `take` from the file. `here` holds the settings now, by "category/key"; `waiting` is
-/// the restore store. The accounts here are matched, never doubled or changed.
+/// Takes `take` from the file. `here` holds the settings now, by "category/key".
+/// The accounts here are matched, never doubled or changed.
 pub async fn apply(
     service: &Service,
     opened: &Opened,
     take: Take,
     here: Map<String, Value>,
-    waiting: PathBuf,
-    tell: &Tell,
     stop: &Stop,
 ) -> Result<Done, Failed> {
     let mut done = Done::default();
-    if take.mail {
-        // Before the first change: the messages wait on this disk.
-        let (archive, rows, path) = (opened.archive.clone(), opened.rows.clone(), waiting.clone());
-        blocking(move || check_room(&archive.lock().unwrap(), &rows, &path)).await?;
-    }
     let none = Vec::new();
     let sign_ins = if take.sign_ins {
         &*opened.sign_ins
@@ -157,12 +131,10 @@ pub async fn apply(
         &none
     };
     let mut remap = Remap::new();
-    let total = opened.rows.len() as u64;
-    for (at, row) in opened.rows.iter().enumerate() {
+    for row in opened.rows.iter() {
         if stop.is_stopped() {
             return Err(Failed::Stopped);
         }
-        tell(Progress::new("accounts", &row.name, at as u64, total));
         if !take.accounts {
             if let Some(account) = accounts::here(row, &service.accounts()) {
                 remap.insert(row.key, account.id);
@@ -198,8 +170,7 @@ pub async fn apply(
         return Err(Failed::Stopped);
     }
     if take.settings {
-        tell(Progress::new("settings", "", 0, 0));
-        let (archive, map, all) = (opened.archive.clone(), remap.clone(), service.accounts());
+        let (archive, map, all) = (opened.archive.clone(), remap, service.accounts());
         (done.settings, done.words) = blocking(move || {
             let archive = archive.lock().unwrap();
             let file = archive.settings()?;
@@ -213,42 +184,7 @@ pub async fn apply(
         })
         .await?;
     }
-    if take.events || take.mail {
-        tell(Progress::new("copy", "", 0, 0));
-        let all = service.accounts();
-        let takes = |key: &i64| {
-            let id = remap.get(key);
-            all.iter().any(|a| Some(&a.id) == id && takes_mail(a))
-        };
-        let keys = || opened.rows.iter().map(|r| r.key);
-        let mail: HashSet<i64> = keys().filter(|k| take.mail && takes(k)).collect();
-        let events: HashSet<i64> = keys().filter(|_| take.events).collect();
-        let refused: Vec<i64> = keys().filter(|k| take.mail && !takes(k)).collect();
-        let (archive, map, stop) = (opened.archive.clone(), remap.clone(), stop.clone());
-        (done.mail_left_out, done.restores) = blocking(move || {
-            let archive = archive.lock().unwrap();
-            let mut store = Store::open(&waiting)?;
-            let mut left_out =
-                store.take(&archive, &map, &mail, &events, &|| !stop.is_stopped())?;
-            for key in refused {
-                left_out += archive.mail_size(key)?.0;
-            }
-            Ok::<_, Failed>((left_out, !store.waiting()?.is_empty()))
-        })
-        .await?;
-    }
     Ok(done)
-}
-
-fn check_room(archive: &Archive, rows: &[AccountRow], path: &Path) -> Result<(), Failed> {
-    let mut needs = 0;
-    for row in rows {
-        needs += archive.mail_size(row.key)?.1;
-    }
-    match disk::free_space(path) {
-        Some(free) if free < needs => Err(Failed::NoRoom { needs, free }),
-        _ => Ok(()),
-    }
 }
 
 /// Saves the themes that are not here, and gives each theme of the file its id here. A theme

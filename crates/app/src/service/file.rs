@@ -154,14 +154,6 @@ impl Service {
         self.runtime.block_on(work)
     }
 
-    /// The account's calendars, on a connection beside its sync.
-    pub(crate) fn calendar_source(
-        &self,
-        account: &Account,
-    ) -> Option<std::sync::Arc<dyn hyperbox_core::contract::calendar::CalendarSource>> {
-        self.backends.calendar(account)
-    }
-
     /// Keeps the booking key of a file, when booking is not set up here, and gives it back.
     pub(crate) async fn join_booking(&self, sign_ins: &[SignIn]) -> Result<Option<String>> {
         let Some(secrets) = &self.secrets else {

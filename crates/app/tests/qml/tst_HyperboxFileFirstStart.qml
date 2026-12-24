@@ -32,7 +32,7 @@ Item {
                 app.click(setup().fileButton)
             } },
             { what: "what is in the file", until: () => into()?.shownView === "choose" && app.settled(into().primaryButton), then: () => {
-                check(into().plan.accounts === 1 && into().plan.known === 0 && into().take.accounts && !into().take.mail, "one new account, and no mail")
+                check(into().plan.accounts === 1 && into().plan.known === 0 && into().take.accounts, "one new account")
                 app.click(into().secondaryButton)
             } },
             { what: "Back: the first page again", until: () => into() === null && app.settled(setup().fileButton), then: () => app.click(setup().fileButton) },

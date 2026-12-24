@@ -36,7 +36,6 @@ Rectangle {
     // ---- The state ----
 
     readonly property var answer: JSON.parse(file.importState)
-    readonly property var restoring: JSON.parse(file.restoreState)
     readonly property string answered: answer.state ?? ""
     // The file's path and password, to open it again. Only here, and gone with this page.
     property string path: ""
@@ -44,24 +43,17 @@ Rectangle {
     // What is in the file, and what the person takes.
     property var plan: null
     property var take: ({})
-    // The person goes on while events still come in.
-    property bool goesOn: false
     // The person gave a password: its page stays while the file opens.
     property bool unlocking: false
-    // "Back" from a full disk: the choice again.
-    property bool chooses: false
-
-    readonly property bool eventsComeIn: answered === "done" && answer.restores && take.events === true && !goesOn
-        && (restoring.phase === undefined || (restoring.running && ["", "events"].includes(restoring.phase)))
     // "" | opening | locked | newer | damaged | unreadable | room (no space to open it) | choose |
-    // running | summary | full | ended
+    // running | summary | ended
     readonly property string view: {
         switch (answered) {
         case "": return ""
         case "open": return "choose"
-        case "full": return plan === null ? "room" : chooses ? "choose" : "full"
+        case "full": return plan === null ? "room" : "ended"
         case "running": return "running"
-        case "done": return eventsComeIn ? "running" : "summary"
+        case "done": return "summary"
         case "stopped":
         case "failed": return "ended"
         case "opening": return unlocking ? "locked" : "opening"
@@ -79,9 +71,7 @@ Rectangle {
         if (answered !== "open") return
         const p = answer.parts
         plan = answer
-        chooses = false
-        goesOn = false
-        take = { accounts: p.accounts, signIns: p.accounts && p.signIns, settings: p.settings && firstRun, events: false, mail: false }
+        take = { accounts: p.accounts, signIns: p.accounts && p.signIns, settings: p.settings && firstRun }
     }
 
     function open(url) {
@@ -111,8 +101,7 @@ Rectangle {
     function back() {
         if (view === "running") return
         if (view === "summary") return done()
-        if (view === "full") chooses = true
-        else close()
+        close()
     }
     function done() {
         const name = answer.name ?? ""
@@ -122,12 +111,10 @@ Rectangle {
     function start() {
         if (primaryButton.enabled) file.importFile(JSON.stringify(take), settings())
     }
-    // Sign-ins come with their accounts. Events and mail go into accounts that are here, or that
-    // come in now.
+    // Sign-ins come with their accounts.
     function toggle(part) {
         const next = Object.assign({}, take, { [part]: !take[part] })
         if (part === "accounts") next.signIns = next.accounts && plan.parts.signIns
-        if (!next.accounts && plan.known === 0) next.events = next.mail = false
         take = next
     }
     function primary() {
@@ -142,11 +129,7 @@ Rectangle {
         case "room":
         case "ended": return again()
         case "choose": return start()
-        case "full": return back()
-        case "running":
-            if (answered === "running") file.stopImport()
-            else goesOn = true
-            return
+        case "running": return file.stopImport()
         case "summary": return done()
         }
     }
@@ -175,9 +158,6 @@ Rectangle {
             qsTr("The file is gone, or this computer does not let Hyperbox open it. Nothing changed here.")]
         case "room": return [qsTr("There is not enough free space"),
             qsTr("Hyperbox needs space to unlock the file. Free some space, then try again. Nothing changed here.")]
-        case "full": return [qsTr("There is not enough free space"),
-            qsTr("The mail in this file needs %1 and the disk has %2 free. Free some space or leave out mail. Nothing changed here.")
-                .arg(Format.size(answer.needs ?? 0)).arg(Format.size(answer.free ?? 0))]
         case "choose": return [qsTr("Import from Hyperbox"), from]
         case "running": return [qsTr("Importing"), from]
         case "summary": return [firstRun || (answer.added ?? 0) > 0 ? qsTr("Your Hyperbox is here") : qsTr("The import is done"),
@@ -188,51 +168,36 @@ Rectangle {
         return ["", ""]
     }
     readonly property int newAccounts: plan ? plan.accounts - plan.known : 0
-    // The parts in the file: [{ part, name, detail, meta, off }].
+    // The parts in the file: [{ part, name, detail, off }].
     readonly property var parts: {
         if (!plan) return []
         const has = plan.parts
-        const homeless = !take.accounts && plan.known === 0
-        const count = (n, one, many) => n === 1 ? one : many.arg(Format.exactCount(n))
         return [
             { part: "accounts", name: qsTr("Accounts"), off: false,
-              detail: plan.known === 0 ? count(plan.accounts, qsTr("1 account"), qsTr("%1 accounts"))
+              detail: plan.known === 0 ? (plan.accounts === 1 ? qsTr("1 account") : qsTr("%1 accounts").arg(plan.accounts))
                   : newAccounts === 0 ? qsTr("All are here already")
-                  : qsTr("%1 new, %2 already here").arg(newAccounts).arg(plan.known), meta: "" },
-            { part: "signIns", name: qsTr("Passwords and sign-ins"), off: !take.accounts, detail: qsTr("No new sign-in"), meta: "" },
+                  : qsTr("%1 new, %2 already here").arg(newAccounts).arg(plan.known) },
+            { part: "signIns", name: qsTr("Passwords and sign-ins"), off: !take.accounts, detail: qsTr("No new sign-in") },
             { part: "settings", name: qsTr("Settings"), off: false,
-              detail: firstRun ? qsTr("Appearance, keyboard and more") : qsTr("Replaces the settings here"), meta: "" },
-            { part: "events", name: qsTr("Events"), off: homeless, detail: qsTr("Only the missing ones"),
-              meta: count(plan.events, qsTr("1 event"), qsTr("%1 events")) },
-            { part: "mail", name: qsTr("Mail"), off: homeless, detail: qsTr("Only the missing ones"),
-              meta: count(plan.mail, qsTr("1 message"), qsTr("%1 messages")) }
+              detail: firstRun ? qsTr("Appearance, keyboard and more") : qsTr("Replaces the settings here") }
         ].filter(p => has[p.part])
     }
     // Their names alone, for the rows: a new choice keeps each row and its focus.
-    readonly property string partNames: plan ? ["accounts", "signIns", "settings", "events", "mail"].filter(p => plan.parts[p]).join(" ") : ""
+    readonly property string partNames: plan ? ["accounts", "signIns", "settings"].filter(p => plan.parts[p]).join(" ") : ""
     readonly property string note: {
-        if (!plan) return ""
-        if (firstRun) return plan.parts.events || plan.parts.mail
-            ? qsTr("Your mail and events also come from your accounts. Import them only to put back what is no longer there.") : ""
-        const safe = qsTr("Hyperbox never deletes mail, events or accounts when it imports.")
+        if (!plan || firstRun) return ""
+        const safe = qsTr("Hyperbox never deletes or replaces your accounts when it imports.")
         return plan.parts.signIns || newAccounts === 0 ? safe
             : safe + " " + (newAccounts === 1 ? qsTr("This file has no passwords, so you sign in to the new account.")
                                               : qsTr("This file has no passwords, so you sign in to the new accounts."))
     }
-    function ofTotal(done, total) {
-        return total > 0 ? qsTr("%1 of %2").arg(Format.exactCount(done)).arg(Format.exactCount(total)) : ""
-    }
     readonly property var steps: {
         const list = []
-        const phase = answered === "running" ? answer.phase ?? "accounts" : "done"
-        const at = ["accounts", "settings", "copy", "done"].indexOf(phase)
-        const state = step => step < at ? "done" : step === at ? "run" : "wait"
         const ended = shownView === "summary"
         if (take.accounts) {
             const failed = answer.failed ?? []
-            list.push({ state: state(0), label: qsTr("Accounts"),
-                meta: phase === "accounts" ? ofTotal(answer.done ?? 0, answer.total ?? 0)
-                    : phase !== "done" ? "" : answer.added > 0 ? qsTr("%1 added").arg(answer.added) : qsTr("nothing new") })
+            list.push({ state: ended ? "done" : "run", label: qsTr("Accounts"),
+                meta: !ended ? "" : answer.added > 0 ? qsTr("%1 added").arg(answer.added) : qsTr("nothing new") })
             if (ended && failed.length > 0)
                 list.push({ state: "warn", label: failed.length === 1 ? qsTr("1 account did not come in") : qsTr("%1 accounts did not come in").arg(failed.length),
                             detail: failed.join(", ") + (answer.why ? "\n" + answer.why : "") })
@@ -240,28 +205,7 @@ Rectangle {
                 list.push({ state: "info", label: answer.askSignIn === 1 ? qsTr("Sign in to 1 account") : qsTr("Sign in to %1 accounts").arg(answer.askSignIn),
                             detail: qsTr("The file has no sign-in for it. Open Settings › Accounts.") })
         }
-        if (take.settings) list.push({ state: state(1), label: qsTr("Settings") })
-        const r = restoring
-        const waits = r.running === true && !["check", "events", "mail"].includes(r.phase)
-        if (take.events) {
-            const runs = phase === "done" && answer.restores && r.running === true && r.phase === "events"
-            list.push({ state: phase === "copy" || runs || eventsComeIn ? "run" : phase === "done" ? (waits ? "wait" : "done") : "wait",
-                label: qsTr("Events"),
-                meta: runs ? ofTotal(r.done, r.total) : phase !== "done" || eventsComeIn ? ""
-                    : waits ? qsTr("later") : r.events > 0 && answer.restores ? qsTr("%1 put back").arg(Format.exactCount(r.events)) : qsTr("nothing was missing") })
-        }
-        if (take.mail) {
-            const goes = phase === "done" && answer.restores && (r.running === true || r.phase === undefined)
-            list.push({ state: goes && ended ? (waits ? "wait" : "run") : ended ? "done" : "wait", label: qsTr("Mail"),
-                meta: !ended ? qsTr("in the background") : waits ? qsTr("later")
-                    : goes ? (r.phase === "mail" ? ofTotal(r.done, r.total) : qsTr("looking for what is missing"))
-                    : r.mail > 0 && answer.restores ? qsTr("%1 put back").arg(Format.exactCount(r.mail)) : qsTr("nothing was missing"),
-                detail: goes && ended ? (waits ? qsTr("Hyperbox goes on when your accounts connect.") : qsTr("You can use Hyperbox while this goes on.")) : "" })
-        }
-        const left = (answer.mailLeftOut ?? 0) + (answer.restores ? r.refused ?? 0 : 0)
-        if (ended && left > 0)
-            list.push({ state: "warn", label: left === 1 ? qsTr("1 message or event cannot go back") : qsTr("%1 messages or events cannot go back").arg(Format.exactCount(left)),
-                        detail: qsTr("Their account does not take them, or it would invite the guests again.") })
+        if (take.settings) list.push({ state: ended ? "done" : take.accounts ? "wait" : "run", label: qsTr("Settings") })
         return list
     }
 
@@ -392,7 +336,6 @@ Rectangle {
                             divider: index > 0
                             name: part?.name ?? ""
                             detail: part?.detail ?? ""
-                            meta: part?.meta ?? ""
                             off: part?.off ?? false
                             on: root.take[modelData] === true
                             onToggled: root.toggle(modelData)
@@ -435,8 +378,7 @@ Rectangle {
                             unreadable: qsTr("Choose another file"),
                             room: qsTr("Try again"),
                             choose: qsTr("Import"),
-                            full: qsTr("Change the choice"),
-                            running: root.answered === "running" ? qsTr("Cancel") : qsTr("Continue in the background"),
+                            running: qsTr("Cancel"),
                             summary: qsTr("Open the inbox"),
                             ended: qsTr("Import again")
                         })[root.shownView] ?? ""

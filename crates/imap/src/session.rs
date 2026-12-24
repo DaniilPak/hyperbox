@@ -795,10 +795,7 @@ impl Session {
         self.run(Command::new("EXPUNGE"), |_| false).await.map(drop)
     }
 
-    /// `APPEND <mailbox> (<flags>) "<date>" {n}` with the message as the literal. The date is the
-    /// one of the message's Date header: other mail apps order by the server's date, and a copy
-    /// of an old message must not come up as new. A message without a usable date gets none,
-    /// and the server takes the time of the append.
+    /// `APPEND <mailbox> (<flags>) {n}` with the message as the literal.
     pub(crate) async fn append(&mut self, path: &str, raw: &[u8], flags: Flags) -> Result<()> {
         self.append_uid(path, raw, flags).await.map(drop)
     }
@@ -821,12 +818,8 @@ impl Session {
             .collect();
         let command = Command::new("APPEND")
             .string(path)
-            .raw(format!("({})", list.join(" ")));
-        let command = match hyperbox_mime::headers::date(raw).and_then(append_date) {
-            Some(date) => command.string(&date),
-            None => command,
-        }
-        .literal(raw);
+            .raw(format!("({})", list.join(" ")))
+            .literal(raw);
         fn location(response: &Response<'_>) -> Option<(u32, u32)> {
             if let Response::Data {
                 outcome:
@@ -1234,22 +1227,6 @@ pub(crate) fn flags(list: &[Cow<'_, str>]) -> Flags {
         answered: has("\\Answered"),
         draft: has("\\Draft"),
     }
-}
-
-/// Unix seconds as an APPEND date-time ("01-Feb-2026 09:05:00 +0000", RFC 3501), for a time from
-/// 1970 to now.
-fn append_date(at: i64) -> Option<String> {
-    let now = time::OffsetDateTime::now_utc().unix_timestamp();
-    let at = time::OffsetDateTime::from_unix_timestamp(at.min(now)).ok()?;
-    let month: String = at.month().to_string().chars().take(3).collect();
-    Some(format!(
-        "{:02}-{month}-{} {:02}:{:02}:{:02} +0000",
-        at.day(),
-        at.year(),
-        at.hour(),
-        at.minute(),
-        at.second()
-    ))
 }
 
 /// `17-Jul-1996 02:44:25 -0700` to Unix seconds.

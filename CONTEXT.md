@@ -179,7 +179,7 @@ _Avoid_: Base colors, palette (the palette is all the colors)
 ### Import and export
 
 **Hyperbox file**:
-One file with the parts of a Hyperbox that the person chose (accounts, settings, events, mail, sign-ins), made by an export and taken in by an import (docs/adr/0030).
+One file with the parts of a Hyperbox that the person chose (accounts, settings, sign-ins), made by an export and taken in by an import (docs/adr/0030).
 _Avoid_: backup, archive (that is a mail folder), profile
 
 ### Keyboard

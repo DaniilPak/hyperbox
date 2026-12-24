@@ -2,17 +2,15 @@
 //! file from it in one step, so a file with the chosen name is always complete.
 
 use std::fs::{File, OpenOptions};
-use std::io::{BufReader, BufWriter, Write};
+use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 
-use flate2::Compression;
-use flate2::write::ZlibEncoder;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde_json::Value;
 
-use super::rows::{About, AccountRow, EventRow, FolderRow, MessageRow, SignIn};
+use super::rows::{About, AccountRow, SignIn};
 use super::schema::{APPLICATION_ID, SCHEMA, VERSION};
-use super::{Error, MAX_MESSAGE, Result, lock};
+use super::{Error, Result, lock};
 
 /// A file that is being made. Dropping it removes the working file.
 pub struct Writer {
@@ -109,81 +107,6 @@ impl Writer {
         Ok(())
     }
 
-    pub fn folder(&self, f: &FolderRow) -> Result<()> {
-        let role = match f.role {
-            Some(role) => serde_json::to_value(role)?.as_str().map(str::to_owned),
-            None => None,
-        };
-        self.conn().execute(
-            "INSERT OR REPLACE INTO folders (id, account, name, role) VALUES (?1, ?2, ?3, ?4)",
-            params![f.key, f.account, f.name, role],
-        )?;
-        Ok(())
-    }
-
-    fn message_id(&self, account: i64, key: &str) -> Result<Option<i64>> {
-        Ok(self
-            .conn()
-            .prepare_cached("SELECT id FROM messages WHERE account = ?1 AND key = ?2")?
-            .query_row(params![account, key], |r| r.get(0))
-            .optional()?)
-    }
-
-    fn link(&self, message: i64, folders: &[i64]) -> Result<()> {
-        for folder in folders {
-            self.conn()
-                .prepare_cached(
-                    "INSERT OR IGNORE INTO message_folders (message, folder) VALUES (?1, ?2)",
-                )?
-                .execute(params![message, folder])?;
-        }
-        Ok(())
-    }
-
-    /// Adds a message with its bytes. A message with the same key is one message: the second
-    /// copy only adds its folders. `row.id` and `row.size` are not read.
-    pub fn message(&self, row: &MessageRow, raw: &[u8]) -> Result<()> {
-        if raw.len() as u64 > MAX_MESSAGE {
-            return Err(Error::Io("a message is too big for the file".into()));
-        }
-        let conn = self.conn();
-        let id = match self.message_id(row.account, &row.key)? {
-            Some(id) => id,
-            None => {
-                let mut packed = ZlibEncoder::new(Vec::new(), Compression::fast());
-                packed.write_all(raw)?;
-                conn.prepare_cached(
-                    "INSERT INTO messages (account, key, date, size, seen, starred, answered, data)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                )?
-                .execute(params![
-                    row.account,
-                    row.key,
-                    row.date,
-                    raw.len() as i64,
-                    row.seen,
-                    row.starred,
-                    row.answered,
-                    packed.finish()?,
-                ])?;
-                conn.last_insert_rowid()
-            }
-        };
-        self.link(id, &row.folders)
-    }
-
-    /// Adds an event. The first of two with one uid stays: a second calendar of the account
-    /// can show the same event.
-    pub fn event(&self, e: &EventRow) -> Result<()> {
-        self.conn()
-            .prepare_cached(
-                "INSERT OR IGNORE INTO events (account, calendar, main, uid, data)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-            )?
-            .execute(params![e.account, e.calendar, e.main, e.uid, e.ics])?;
-        Ok(())
-    }
-
     /// Adds the sign-ins. A file without a password refuses them.
     pub fn sign_ins(&self, list: &[SignIn]) -> Result<()> {
         let password = self.password.as_deref().ok_or(Error::NotLocked)?;
@@ -202,8 +125,7 @@ impl Writer {
 
     /// Makes the person's file: a part file beside `target`, which takes its name when it is
     /// complete and on the disk. A file with that name is replaced only then. `go_on` returns
-    /// `false` to stop; the part file goes. The writer stays open: more rows and a new `finish`
-    /// make the file again. Gives the file's size.
+    /// `false` to stop; the part file goes. Gives the file's size.
     pub fn finish(&self, target: &Path, go_on: &dyn Fn() -> bool) -> Result<u64> {
         self.conn().cache_flush()?;
         let name = target

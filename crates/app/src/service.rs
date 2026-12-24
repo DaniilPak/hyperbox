@@ -211,7 +211,6 @@ fn start_once() -> std::result::Result<&'static Service, OpenFailure> {
     if moves_run() {
         service.start_moves();
         crate::migrate::file::Working::clean();
-        crate::migrate::file::restore::restore().start(service);
     }
     let waiting = std::mem::take(&mut *WHEN_STARTED.lock().unwrap_or_else(PoisonError::into_inner));
     for work in waiting {

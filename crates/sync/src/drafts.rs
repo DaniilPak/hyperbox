@@ -987,21 +987,13 @@ impl Engine {
     /// A Message as the server keeps it (RFC 5322 bytes), from the server: the store keeps
     /// only its parsed parts. A forward as an attachment sends these bytes.
     pub async fn raw_message(&self, account: AccountId, remote: &str) -> Result<Vec<u8>> {
-        self.mail_source(account)?.body(remote).await
-    }
-
-    /// The running Account's mail source, for work beside its sync: it shares the sync's
-    /// connections and its rate limit. Reads and appends only: a change of mail that the store
-    /// has goes through the engine's queue.
-    pub fn mail_source(
-        &self,
-        account: AccountId,
-    ) -> Result<Arc<dyn hyperbox_core::contract::source::MailSource>> {
-        self.loops()
+        let source = self
+            .loops()
             .running
             .get(&account)
             .map(|r| Arc::clone(&r.worker.source))
-            .ok_or_else(|| Error::Offline("Connect this account and try again.".into()))
+            .ok_or_else(|| Error::Offline("Connect this account and try again.".into()))?;
+        source.body(remote).await
     }
 }
 

@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use hyperbox_core::contract::model::{
-    CredentialRef, Endpoint, FolderRole, MailBackend, MailSemantics, ProfileId, Security,
-    ServiceConfig, Smtp, SubmitBackend,
+    CredentialRef, Endpoint, MailBackend, MailSemantics, ProfileId, Security, ServiceConfig, Smtp,
+    SubmitBackend,
 };
 use rusqlite::Connection;
 use serde_json::json;
@@ -47,28 +47,11 @@ fn account(key: i64, address: &str) -> AccountRow {
     }
 }
 
-fn message(key: &str, folders: &[i64]) -> MessageRow {
-    MessageRow {
-        id: 0,
-        account: 1,
-        key: key.into(),
-        date: 1_700_000_000,
-        size: 0,
-        seen: true,
-        starred: false,
-        answered: true,
-        folders: folders.to_vec(),
-    }
-}
-
-const RAW: &[u8] = b"Message-ID: <a@example.com>\r\nSubject: Hello\r\n\r\nHello\r\n";
-const EVENT: &str = "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n";
-
 fn about() -> About {
     About {
         exported_at: 1_798_000_000,
         app_version: "0.1.80".into(),
-        parts: vec![Part::Accounts, Part::Mail],
+        parts: vec![Part::Accounts, Part::Settings],
     }
 }
 
@@ -85,26 +68,6 @@ fn writer(dir: &TempDir, password: Option<&str>) -> Writer {
     w.account(&account(1, "ana@example.com")).unwrap();
     w.setting("appearance/mode", &json!("dark")).unwrap();
     w.theme("mine", "{}").unwrap();
-    for (key, name, role) in [(1, "INBOX", Some(FolderRole::Inbox)), (2, "Travel", None)] {
-        w.folder(&FolderRow {
-            key,
-            account: 1,
-            name: name.into(),
-            role,
-        })
-        .unwrap();
-    }
-    w.message(&message("id:a@example.com", &[1]), RAW).unwrap();
-    // The same message in another folder is one message.
-    w.message(&message("id:a@example.com", &[2]), RAW).unwrap();
-    w.event(&EventRow {
-        account: 1,
-        calendar: "Home".into(),
-        main: true,
-        uid: "e1".into(),
-        ics: EVENT.into(),
-    })
-    .unwrap();
     w
 }
 
@@ -139,21 +102,6 @@ fn check(archive: &Archive) {
         [("appearance/mode".into(), json!("dark"))]
     );
     assert_eq!(archive.themes().unwrap(), [("mine".into(), "{}".into())]);
-    let folders = archive.folders().unwrap();
-    assert_eq!(folders[0].role, Some(FolderRole::Inbox));
-    assert_eq!(
-        (folders[1].name.as_str(), folders[1].role),
-        ("Travel", None)
-    );
-    assert_eq!(archive.mail_size(1).unwrap(), (1, RAW.len() as u64));
-    let list = archive.messages(1, 0, 10).unwrap();
-    assert_eq!(list.len(), 1);
-    assert_eq!(list[0].folders, [1, 2]);
-    assert!(list[0].seen && !list[0].starred && list[0].answered);
-    assert_eq!(archive.message(list[0].id).unwrap(), RAW);
-    assert!(archive.messages(1, list[0].id, 10).unwrap().is_empty());
-    assert_eq!(archive.event_count(1).unwrap(), 1);
-    assert_eq!(archive.events(1, 0, 10).unwrap()[0].ics, EVENT);
 }
 
 #[test]
@@ -173,7 +121,7 @@ fn a_locked_file_needs_its_password_and_shows_nothing_without_it() {
     let dir = TempDir::new().unwrap();
     let path = made(&dir, Some("correct horse"));
     let bytes = std::fs::read(&path).unwrap();
-    for clear in [&b"example.com"[..], b"sesame", b"SQLite", b"Hello"] {
+    for clear in [&b"example.com"[..], b"sesame", b"SQLite", b"appearance"] {
         assert!(!bytes.windows(clear.len()).any(|w| w == clear));
     }
     assert!(is_locked(&path).unwrap());
@@ -217,17 +165,6 @@ fn a_stopped_export_keeps_the_old_file_and_removes_only_its_own() {
     }
 }
 
-#[test]
-fn a_writer_makes_the_file_again_with_more_rows() {
-    let dir = TempDir::new().unwrap();
-    let path = dir.path().join("Hyperbox.hyperbox");
-    let w = writer(&dir, None);
-    w.finish(&path, &|| true).unwrap();
-    w.message(&message("id:b@example.com", &[1]), RAW).unwrap();
-    w.finish(&path, &|| true).unwrap();
-    assert_eq!(open(&path, None).unwrap().mail_size(1).unwrap().0, 2);
-}
-
 /// The file after `sql` ran on it.
 fn changed(sql: &str) -> std::result::Result<Archive, OpenError> {
     let dir = TempDir::new().unwrap();
@@ -243,8 +180,7 @@ fn a_later_hyperbox_can_add_to_the_file() {
     let archive = changed(
         "CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT);
          ALTER TABLE accounts ADD COLUMN pronouns TEXT;
-         UPDATE folders SET role = 'Snoozed' WHERE id = 2;
-         UPDATE about SET value = '[\"accounts\",\"mail\",\"notes\"]' WHERE name = 'parts';",
+         UPDATE about SET value = '[\"accounts\",\"settings\",\"notes\"]' WHERE name = 'parts';",
     )
     .unwrap();
     check(&archive);
@@ -281,33 +217,12 @@ fn a_file_with_code_or_wrong_rows_is_refused() {
     }
 }
 
-#[test]
-fn a_message_that_unpacks_without_end_stops() {
-    use std::io::Write;
-    let mut packed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
-    let block = vec![0u8; 1024 * 1024];
-    for _ in 0..=(MAX_MESSAGE / block.len() as u64) {
-        packed.write_all(&block).unwrap();
-    }
-    assert!(matches!(
-        unpack(&packed.finish().unwrap()),
-        Err(Error::Damaged(_))
-    ));
-    assert!(unpack(b"not zlib").is_err());
-}
-
 /// Reads everything: no file may panic.
 fn read_all(archive: &Archive) {
     let _ = archive.settings();
     let _ = archive.themes();
     let _ = archive.sign_ins();
-    for account in archive.accounts().unwrap_or_default() {
-        let _ = archive.mail_size(account.key);
-        let _ = archive.events(account.key, 0, 100);
-        for m in archive.messages(account.key, 0, 100).unwrap_or_default() {
-            let _ = archive.message(m.id);
-        }
-    }
+    let _ = archive.accounts();
 }
 
 #[test]
@@ -380,24 +295,4 @@ fn the_first_format_still_reads() {
     let path = dir.path().join("v1.hyperbox");
     std::fs::copy(&fixture, &path).unwrap();
     check(&open(&path, None).unwrap());
-}
-
-#[test]
-fn a_message_key_reads_the_same_from_the_message_and_from_its_headers() {
-    let key = |raw: &str| message_key(raw.as_bytes());
-    assert_eq!(
-        key("Message-ID: <a@example.com>\r\n\r\nHi"),
-        "id:a@example.com"
-    );
-    // No Message-ID: the header fields, however the server folds them, and not the body.
-    let whole = key(
-        "Date: Mon, 1 Jan 2024 10:00:00 +0000\r\nFrom: Ana <a@example.com>\r\nSubject: One\r\n two\r\n\r\nHi",
-    );
-    let listed = key(
-        "Subject: One  two\r\nFrom: Ana <a@example.com>\r\nDate: Mon, 1 Jan 2024 10:00:00 +0000\r\n\r\n",
-    );
-    assert!(whole.starts_with("sha:"));
-    assert_eq!(whole, listed);
-    // Nothing to tell it by but its bytes.
-    assert!(key("X-A: 1\r\n\r\nHi").starts_with("raw:"));
 }

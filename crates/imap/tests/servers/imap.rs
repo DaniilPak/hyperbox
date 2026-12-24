@@ -460,9 +460,7 @@ async fn append_saves_a_copy_with_its_flags() {
         let mut s = world.imap.lock();
         assert_eq!(
             s.logged("APPEND"),
-            [format!(
-                "APPEND Sent (\\Seen \\Answered) 09-Nov-2026 10:00:00 +0000 {raw}"
-            )]
+            [format!("APPEND Sent (\\Seen \\Answered) {raw}")]
         );
         assert_eq!(s.flags_of("Sent", 1), ["\\Answered", "\\Seen"]);
         assert_eq!(s.message("Sent", 1).raw, raw.as_bytes());

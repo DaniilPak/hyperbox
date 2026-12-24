@@ -237,12 +237,6 @@ fn date(message: &Message<'_>, received: Option<Timestamp>) -> Timestamp {
     }
 }
 
-/// The time of the Date header, when it is usable.
-pub(crate) fn header_date(raw: &[u8]) -> Option<Timestamp> {
-    let value = crate::headers::values(raw, "Date").into_iter().next()?;
-    timestamp(&DateTime::parse_rfc822(&value)?)
-}
-
 /// A usable date: valid and after 1970 (0 means "unknown" in the contract).
 fn timestamp(date: &DateTime) -> Option<Timestamp> {
     Some(date.to_timestamp()).filter(|t| date.is_valid() && *t > 0)

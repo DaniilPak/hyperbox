@@ -376,12 +376,6 @@ impl<N: Notifier> Delivery<N> {
                 return;
             }
         };
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
-        let restore = crate::migrate::file::restore::restore();
-        rows.retain(|r| !restore.is_old_news(account, r.date, now));
         let owner = service().account(account);
         let blocked = mail_blocked(prefs, account);
         let people = prefs.scope(account) == Scope::People;
@@ -410,6 +404,10 @@ impl<N: Notifier> Delivery<N> {
             .as_ref()
             .filter(|_| service().accounts().len() > 1)
             .map(|a| a.name.as_str());
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
         let notice = mail_notice(&mut rows, arrivals, name, people, now).expect("nonempty above");
         let remaining = rows.iter().map(|r| (r.id, arrivals[&r.id])).collect();
         if self.show(Key::Mail(account), notice).await {

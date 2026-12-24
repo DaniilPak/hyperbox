@@ -2558,13 +2558,10 @@ name = "hyperbox-migrate"
 version = "0.0.0-dev"
 dependencies = [
  "age",
- "flate2",
  "hyperbox-core",
- "hyperbox-mime",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "tempfile",
  "windows-sys 0.61.2",
 ]

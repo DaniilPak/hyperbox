@@ -15,7 +15,7 @@ pub const VERSION: i32 = 1;
 /// file that has one (`archive::plain_schema`).
 pub(crate) const SCHEMA: &str = "
 -- One row per fact: 'exported_at' (Unix seconds), 'app_version', and 'parts' (a JSON list of
--- 'accounts', 'settings', 'events', 'mail', 'sign_ins': what the person chose).
+-- 'accounts', 'settings', 'sign_ins': what the person chose).
 CREATE TABLE about (
     name TEXT PRIMARY KEY NOT NULL,
     value TEXT NOT NULL
@@ -50,46 +50,6 @@ CREATE TABLE accounts (
     icon TEXT,
     choices TEXT NOT NULL
 );
--- role: 'Inbox', 'Sent', 'Drafts', 'Archive', 'Trash', 'Spam', 'All', 'Starred', 'Important'.
-CREATE TABLE folders (
-    id INTEGER PRIMARY KEY,
-    account INTEGER NOT NULL,
-    name TEXT NOT NULL,
-    role TEXT
-);
--- key: 'id:' and the Message-ID; for a message without one 'sha:' and the SHA-256 (hex) of its
--- Date, From and Subject fields, each with its white space as single spaces, one per line; a
--- message without any of them has 'raw:' and the SHA-256 of its bytes. data: the message as the
--- server has it (RFC 5322), zlib-compressed. size: its bytes before that. One row per message;
--- the folders it is in are in message_folders.
-CREATE TABLE messages (
-    id INTEGER PRIMARY KEY,
-    account INTEGER NOT NULL,
-    key TEXT NOT NULL,
-    date INTEGER NOT NULL,
-    size INTEGER NOT NULL,
-    seen INTEGER NOT NULL,
-    starred INTEGER NOT NULL,
-    answered INTEGER NOT NULL,
-    data BLOB NOT NULL
-);
-CREATE UNIQUE INDEX messages_key ON messages (account, key);
-CREATE TABLE message_folders (
-    message INTEGER NOT NULL,
-    folder INTEGER NOT NULL,
-    PRIMARY KEY (message, folder)
-);
--- calendar: the calendar's name; main: it is the account's main calendar. data: one iCalendar
--- object (RFC 5545), a single event or a series with its changed occurrences.
-CREATE TABLE events (
-    id INTEGER PRIMARY KEY,
-    account INTEGER NOT NULL,
-    calendar TEXT NOT NULL,
-    main INTEGER NOT NULL,
-    uid TEXT NOT NULL,
-    data TEXT NOT NULL
-);
-CREATE UNIQUE INDEX events_uid ON events (account, uid);
 -- At most one row, only in a file with a password: the sign-ins as JSON (`SignIn`), encrypted
 -- with the same password in the age format.
 CREATE TABLE sign_ins (

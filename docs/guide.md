@@ -40,17 +40,14 @@ Each agent's page shows its recent activity for 30 days, with **Undo**. **Make a
 
 Hyperbox puts what you choose into one file, and another Hyperbox takes it in.
 
-1. On the old computer, open **Settings → Import and export**. Choose the parts: accounts, settings, events, mail (for each account), and passwords and sign-ins.
+1. On the old computer, open **Settings → Import and export**. Choose the parts: accounts, settings, and passwords and sign-ins.
 2. A file with passwords and sign-ins always has a password. Write it down: Hyperbox cannot recover it.
 3. Choose **Export…** and copy the file to the other computer.
 4. On the other computer, choose **Import a Hyperbox file** on the first page, or **Settings → Import and export → Choose file…**.
 
 You can import into a Hyperbox that is in use. It adds only what is missing: an account that is there keeps everything it has, and nothing is deleted. The same file twice changes nothing the second time.
 
-- Your mail and events come from your accounts, so most people do not need them in the file. Export them to keep a copy, and import them to put back what is no longer in the account. This goes on in the background.
-- An export has the events from one year ago to two years from now.
-- A message goes back into one folder, also when it had several labels.
-- Microsoft does not let an app put old mail back, and an event with guests stays out when your provider would invite them again. Hyperbox tells you how many.
+- Your mail and events are not in the file: they sync again from your accounts.
 - Google and Microsoft can ask you to sign in again on a new computer.
 
 The file is an SQLite database, so other programs can read one with no password. See [ADR 0030](adr/0030-hyperbox-file.md).

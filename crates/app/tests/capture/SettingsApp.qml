@@ -83,25 +83,21 @@ Item {
         }
     }
     // Import and export in a state of the artboard's io-* views: importexport+running, +all, +none,
-    // +mismatch, +done, +partial, +full, +noapps, +restoring; importexport+apps_<n> the same page
-    // with other mail apps.
+    // +mismatch, +done, +full, +noapps; importexport+apps_<n> the same page with other mail apps.
     FakeHyperboxFile { id: fakeFile }
     function move() {
         const p = pages().importExportPage
-        const ids = p.accounts.map(a => a.id)
-        const all = () => { p.withEvents = p.withSignIns = true; p.mailOf = ids.slice(0, 2); p.passwordField.text = p.repeatField.text = "correct horse" }
+        const all = () => { p.withSignIns = true; p.passwordField.text = p.repeatField.text = "correct horse" }
         p.file = fakeFile
         if (state !== "noapps") p.mailApps = [{ name: "Thunderbird", accounts: [{ address: "ana@example.com" }, { address: "ana@example.net" }] },
                                               { name: "Evolution", accounts: [{ address: "ana@example.org" }] }]
-        if (["all", "running", "partial", "full"].includes(state)) all()
+        if (["all", "running", "full"].includes(state)) all()
         if (state === "none") p.withAccounts = p.withSettings = false
         if (state === "mismatch") { p.withSignIns = true; p.passwordField.text = "correct horse"; p.repeatField.text = "correct hose" }
-        if (state === "running") fakeFile.exports({ state: "running", phase: "mail", name: "Gmail", done: 12400, total: 39870, seconds: 1020 })
-        if (state === "done") fakeFile.exports({ state: "done", at: Date.now(), file: "/home/ana/Documents/Hyperbox 2026-12-23.hyperbox", folder: "Documents", size: 61440, eventsLeftOut: 0, missing: [] })
-        if (state === "partial") fakeFile.exports({ state: "done", at: Date.now(), file: "/home/ana/Documents/Hyperbox 2026-12-23.hyperbox", folder: "Documents", size: 61440, eventsLeftOut: 0, missing: [{ name: "Fastmail", count: 214, reason: "offline" }] })
-        if (state === "full") fakeFile.exports({ state: "full", needs: 2791728742, free: 1181116006 })
-        if (state === "restoring") fakeFile.restores({ running: true, paused: false, phase: "mail", name: "Gmail", done: 3120, total: 4060, seconds: 120, mail: 3120, events: 0, refused: 0 })
-        if (["restoring", "noapps", "running", "partial"].includes(state)) Qt.callLater(() => Scroll.reveal(p.appsButton))
+        if (state === "running") fakeFile.exports({ state: "running" })
+        if (state === "done") fakeFile.exports({ state: "done", at: Date.now(), file: "/home/ana/Documents/Hyperbox 2026-12-23.hyperbox", folder: "Documents", size: 61440 })
+        if (state === "full") fakeFile.exports({ state: "full" })
+        if (["noapps", "running"].includes(state)) Qt.callLater(() => Scroll.reveal(p.appsButton))
     }
     // A system state on any desktop, as SystemSetup reads it on macOS:
     // mac_<notifications>_<login>_<mail>[_nobadge|_unread], such as general+mac_off_approval_other or

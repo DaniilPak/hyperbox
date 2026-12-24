@@ -82,11 +82,6 @@ pub fn message_id(raw: &[u8]) -> Option<String> {
     (!id.is_empty()).then(|| id.to_owned())
 }
 
-/// The time of the Date header (Unix seconds), when it has a usable one.
-pub fn date(raw: &[u8]) -> Option<i64> {
-    crate::parse::header_date(raw)
-}
-
 /// The address (`local@domain`) a message is from: the first one in its From field. A router
 /// that sends some senders another way reads it.
 pub fn from_address(raw: &[u8]) -> Option<String> {

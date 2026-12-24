@@ -1,8 +1,8 @@
 //! The rows of a file, as the app gives and takes them.
 
 use hyperbox_core::contract::model::{
-    CalendarBackend, FolderRole, Identity, MailBackend, MailSemantics, ProfileId, ServiceConfig,
-    SubmitBackend, Timestamp,
+    CalendarBackend, Identity, MailBackend, MailSemantics, ProfileId, ServiceConfig, SubmitBackend,
+    Timestamp,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -13,8 +13,6 @@ use serde_json::Value;
 pub enum Part {
     Accounts,
     Settings,
-    Events,
-    Mail,
     SignIns,
 }
 
@@ -46,43 +44,6 @@ pub struct AccountRow {
     /// The person's other choices for it, by name: `sync_days` (days of mail to keep, or
     /// "all"), `unified` (false: not in the unified mailboxes), `archive_folder` ({id, name}).
     pub choices: serde_json::Map<String, Value>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FolderRow {
-    pub key: i64,
-    pub account: i64,
-    pub name: String,
-    pub role: Option<FolderRole>,
-}
-
-/// A message without its bytes ([`super::Archive::message`] reads them).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MessageRow {
-    pub id: i64,
-    pub account: i64,
-    /// [`super::message_key`].
-    pub key: String,
-    pub date: Timestamp,
-    /// Bytes of the message as the server has it.
-    pub size: u64,
-    pub seen: bool,
-    pub starred: bool,
-    pub answered: bool,
-    /// The folders it is in ([`FolderRow::key`]).
-    pub folders: Vec<i64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EventRow {
-    pub account: i64,
-    /// The calendar's name.
-    pub calendar: String,
-    /// The account's main calendar.
-    pub main: bool,
-    pub uid: String,
-    /// One iCalendar object.
-    pub ics: String,
 }
 
 /// Whose secret it is.

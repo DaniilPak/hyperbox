@@ -33,7 +33,7 @@ pub(crate) mod imip;
 mod object;
 mod received;
 pub use hyperbox_core::contract::calendar::CalendarObject;
-pub use object::{Write, build, edit, from_ics, object, to_ics};
+pub use object::{Write, build, edit, object};
 
 use crate::{AccountState, CalendarOutcome, Event, Service, account::Worker};
 use hyperbox_core::contract::{Error, Result, calendar::*, store::ObjectCopy};

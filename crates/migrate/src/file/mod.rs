@@ -16,7 +16,6 @@
 //! limits every size. A row that does not read is an error or is skipped, never a panic.
 
 mod archive;
-mod key;
 mod lock;
 mod rows;
 pub mod schema;
@@ -25,16 +24,12 @@ mod writer;
 #[cfg(test)]
 mod tests;
 
-pub use archive::{Archive, OpenError, is_locked, unpack};
-pub use key::message_key;
-pub use rows::{About, AccountRow, EventRow, FolderRow, Holder, MessageRow, Part, SignIn};
+pub use archive::{Archive, OpenError, is_locked};
+pub use rows::{About, AccountRow, Holder, Part, SignIn};
 pub use writer::{Writer, private_file};
 
 /// The extension of a Hyperbox file, without the dot.
 pub const EXTENSION: &str = "hyperbox";
-
-/// The biggest message a file can hold, in bytes: more than any provider takes.
-pub const MAX_MESSAGE: u64 = 256 * 1024 * 1024;
 
 /// What went wrong while a file is written or read.
 #[derive(Debug, PartialEq, Eq)]

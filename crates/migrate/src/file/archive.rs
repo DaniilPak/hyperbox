@@ -4,18 +4,17 @@ use std::fs::File;
 use std::io::{BufReader, BufWriter, Read};
 use std::path::{Path, PathBuf};
 
-use flate2::read::ZlibDecoder;
 use rusqlite::config::DbConfig;
 use rusqlite::limits::Limit;
 use rusqlite::types::FromSql;
-use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Row};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::rows::{About, AccountRow, EventRow, FolderRow, MessageRow, SignIn};
+use super::rows::{About, AccountRow, SignIn};
 use super::schema::{APPLICATION_ID, VERSION};
 use super::writer::private_file;
-use super::{Error, MAX_MESSAGE, Result, lock};
+use super::{Error, Result, lock};
 
 /// Why a file does not open.
 #[derive(Debug, PartialEq, Eq)]
@@ -50,9 +49,10 @@ impl From<rusqlite::Error> for OpenError {
 
 /// The most rows of the small tables: more is not a file that Hyperbox made.
 const MAX_ACCOUNTS: usize = 200;
-const MAX_FOLDERS: usize = 50_000;
 const MAX_SETTINGS: usize = 2_000;
 const MAX_THEMES: usize = 500;
+/// The most bytes of one value (a signature with pictures is the biggest).
+const MAX_VALUE: i32 = 64 * 1024 * 1024;
 
 /// An open file that passed every check. Dropping it removes the unlocked copy.
 pub struct Archive {
@@ -141,7 +141,6 @@ impl Archive {
         // The rows that the first page shows: a file whose accounts do not read is damaged
         // before the person chooses, not half way through the import.
         archive.accounts()?;
-        archive.folders()?;
         Ok(archive)
     }
 
@@ -207,109 +206,6 @@ impl Archive {
         Ok(accounts)
     }
 
-    pub fn folders(&self) -> Result<Vec<FolderRow>> {
-        self.rows(
-            "SELECT id, account, name, role FROM folders ORDER BY id",
-            MAX_FOLDERS,
-            |r| {
-                let role: Option<String> = r.get(3)?;
-                Ok(FolderRow {
-                    key: r.get(0)?,
-                    account: r.get(1)?,
-                    name: r.get(2)?,
-                    // A role of a later version is a folder with a name.
-                    role: role.and_then(|r| serde_json::from_value(Value::String(r)).ok()),
-                })
-            },
-        )
-    }
-
-    /// How many messages `account` has in the file, and their size together.
-    pub fn mail_size(&self, account: i64) -> Result<(u64, u64)> {
-        let (count, size): (i64, i64) = self.conn().query_row(
-            "SELECT COUNT(*), CAST(TOTAL(size) AS INTEGER) FROM messages WHERE account = ?1",
-            [account],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
-        Ok((count.max(0) as u64, size.max(0) as u64))
-    }
-
-    pub fn event_count(&self, account: i64) -> Result<u64> {
-        let count: i64 = self.conn().query_row(
-            "SELECT COUNT(*) FROM events WHERE account = ?1",
-            [account],
-            |r| r.get(0),
-        )?;
-        Ok(count.max(0) as u64)
-    }
-
-    /// The next messages of `account` after the row `after` (0 for the first), without their
-    /// bytes.
-    pub fn messages(&self, account: i64, after: i64, limit: usize) -> Result<Vec<MessageRow>> {
-        let mut statement = self.conn().prepare_cached(
-            "SELECT id, key, date, size, seen, starred, answered FROM messages
-             WHERE id > ?2 AND account = ?1 ORDER BY id LIMIT ?3",
-        )?;
-        let mut list = statement
-            .query_map(params![account, after, limit as i64], |r| {
-                Ok(MessageRow {
-                    id: r.get(0)?,
-                    account,
-                    key: r.get(1)?,
-                    date: r.get(2)?,
-                    size: r.get::<_, i64>(3)?.max(0) as u64,
-                    seen: r.get(4)?,
-                    starred: r.get(5)?,
-                    answered: r.get(6)?,
-                    folders: Vec::new(),
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        let mut folders = self.conn().prepare_cached(
-            "SELECT folder FROM message_folders WHERE message = ?1 ORDER BY folder LIMIT 1000",
-        )?;
-        for message in &mut list {
-            message.folders = folders
-                .query_map([message.id], |r| r.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
-        }
-        Ok(list)
-    }
-
-    /// The message's bytes as the file keeps them (compressed), for [`unpack`].
-    pub fn packed_message(&self, id: i64) -> Result<Vec<u8>> {
-        self.conn()
-            .prepare_cached("SELECT data FROM messages WHERE id = ?1")?
-            .query_row([id], |r| r.get(0))
-            .optional()?
-            .ok_or_else(|| Error::Damaged("no such message".into()))
-    }
-
-    /// The bytes of a message, as the server had it.
-    pub fn message(&self, id: i64) -> Result<Vec<u8>> {
-        unpack(&self.packed_message(id)?)
-    }
-
-    /// The next events of `account` after the first `skip`.
-    pub fn events(&self, account: i64, skip: usize, limit: usize) -> Result<Vec<EventRow>> {
-        Ok(self
-            .conn()
-            .prepare_cached(
-                "SELECT calendar, main, uid, data FROM events WHERE account = ?1
-                 ORDER BY uid LIMIT ?3 OFFSET ?2",
-            )?
-            .query_map(params![account, skip as i64, limit as i64], |r| {
-                Ok(EventRow {
-                    account,
-                    calendar: r.get(0)?,
-                    main: r.get(1)?,
-                    uid: r.get(2)?,
-                    ics: r.get(3)?,
-                })
-            })?
-            .collect::<rusqlite::Result<_>>()?)
-    }
-
     /// The sign-ins; none for a file without them, and for one that has no lock.
     pub fn sign_ins(&self) -> Result<Vec<SignIn>> {
         let Some(password) = &self.password else {
@@ -363,19 +259,6 @@ impl Drop for Unlocked {
             let _ = std::fs::remove_file(path);
         }
     }
-}
-
-/// The message in `packed`, at most [`MAX_MESSAGE`] bytes: a small row must not fill the memory.
-pub fn unpack(packed: &[u8]) -> Result<Vec<u8>> {
-    let mut raw = Vec::new();
-    ZlibDecoder::new(packed)
-        .take(MAX_MESSAGE + 1)
-        .read_to_end(&mut raw)
-        .map_err(|_| Error::Damaged("a message does not unpack".into()))?;
-    if raw.len() as u64 > MAX_MESSAGE {
-        return Err(Error::Damaged("a message is too big".into()));
-    }
-    Ok(raw)
 }
 
 fn json<T: DeserializeOwned>(row: &Row<'_>, at: usize) -> Result<T> {
@@ -436,7 +319,7 @@ fn harden(conn: &Connection) -> Result<()> {
     conn.pragma_update(None, "cell_size_check", true)?;
     conn.pragma_update(None, "mmap_size", 0)?;
     conn.pragma_update(None, "query_only", true)?;
-    conn.set_limit(Limit::SQLITE_LIMIT_LENGTH, MAX_MESSAGE as i32 + 1024 * 1024)?;
+    conn.set_limit(Limit::SQLITE_LIMIT_LENGTH, MAX_VALUE)?;
     conn.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0)?;
     Ok(())
 }
