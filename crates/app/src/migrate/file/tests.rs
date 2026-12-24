@@ -644,3 +644,64 @@ async fn events_go_back_once_and_never_invite_anyone() {
     assert_eq!(put, Outcome::Present);
     assert_eq!(server.items.lock().unwrap().len(), 1);
 }
+
+/// Holidays belong to the calendar they come from, and Google tells dates far ahead of a series as
+/// events of their own.
+#[test]
+fn an_export_holds_the_events_of_the_persons_own_calendars() {
+    let here = here();
+    let item = |uid: &str, extra: &str| {
+        let ics = event(uid, uid, extra).ics;
+        let object = hyperbox_sync::calendar::from_ics(&ics, uid, "ana@example.com").unwrap();
+        object.master.unwrap()
+    };
+    let instance = |uid: &str| CalendarItem {
+        kind: ItemKind::ServerInstance,
+        ..item(uid, "")
+    };
+    let own = vec![
+        item("weekly", "RRULE:FREQ=WEEKLY\r\n"),
+        instance("weekly_1862478000000"),
+        instance("elsewhere_1862478000000"),
+    ];
+    let holidays = vec![item("holiday", "")];
+    let made = here.service.block_on(async {
+        let id = here.service.accounts()[0].id;
+        let saved = here.service.calendar_write(move |store| {
+            let range = super::events::window(&[], 1_796_000_000_000);
+            let sync = store.begin_calendar_sync(id, range)?;
+            let updates = [("Main", true, own), ("Holidays", false, holidays)].map(
+                |(name, writable, items)| {
+                    let info = CalendarInfo {
+                        remote_id: name.into(),
+                        name: name.into(),
+                        primary: writable,
+                        writable,
+                        ..CalendarInfo::default()
+                    };
+                    CalendarUpdate {
+                        coverage: Some(Coverage::Window),
+                        items,
+                        cursor: Some(CalendarCursor("1".into())),
+                        ..CalendarUpdate::new(info, 1)
+                    }
+                },
+            );
+            store.apply_calendar_refresh(&sync, &updates, &[])
+        });
+        assert!(saved.await.unwrap());
+        let mut export = here
+            .export(here.wanted(&[Part::Accounts, Part::Events]))
+            .await;
+        let server = Arc::new(Server::new());
+        export
+            .run(&here.service, &source(&server), &|_| {}, &Stop::default())
+            .await
+            .unwrap()
+    });
+    let archive = Archive::open(&here.path("my.hyperbox"), None, &here.path("tmp")).unwrap();
+    let key = archive.accounts().unwrap()[0].key;
+    let rows = archive.events(key, 0, 10).unwrap();
+    let uids: Vec<_> = rows.iter().map(|e| e.uid.as_str()).collect();
+    assert_eq!((uids, made.events_left_out), (vec!["weekly"], 1));
+}

@@ -2,7 +2,7 @@
 //! of it only: first the list of every account (it gives the exact size), then the messages.
 //! What did not download is told, and a second [`Export::run`] tries only that again.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -393,14 +393,18 @@ impl Export {
                 .calendar_read(move |store| {
                     use hyperbox_core::contract::store::Store;
                     (store.account_calendars(account)?.into_iter())
+                        // Holidays and other people's calendars: theirs to give, not the
+                        // person's. Elsewhere their events would land in the main calendar.
+                        .filter(|(_, info)| info.writable)
                         .map(|(id, info)| Ok((id, info, store.calendar_uids(id)?)))
                         .collect::<hyperbox_core::contract::Result<Vec<_>>>()
                 })
                 .await?;
             for (calendar, info, uids) in calendars {
+                let (mut written, mut missed) = (HashSet::new(), Vec::new());
                 for some in uids.chunks(EVENTS) {
                     let (some, info) = (some.to_vec(), info.clone());
-                    let count = some.len();
+                    let asked = some.clone();
                     let rows = service
                         .calendar_read(move |store| {
                             Ok((some.into_iter())
@@ -423,12 +427,14 @@ impl Export {
                                 .collect::<Vec<_>>())
                         })
                         .await?;
-                    left_out += count - rows.len();
-                    done += count as u64;
+                    done += asked.len() as u64;
+                    written.extend(rows.iter().map(|e| e.uid.clone()));
+                    missed.extend(asked.into_iter().filter(|uid| !written.contains(uid)));
                     self.write(move |w| rows.iter().try_for_each(|e| w.event(e)))
                         .await?;
                     tell(Progress::new("events", "", done, 0));
                 }
+                left_out += missed.iter().filter(|m| !in_series(m, &written)).count();
             }
             self.events.pop();
             self.events_left_out += left_out;
@@ -443,6 +449,12 @@ impl Export {
         let writer = self.writer.clone();
         blocking(move || f(&writer.lock().unwrap())).await
     }
+}
+
+/// Whether an event is a date of a series that is written: Google also sends dates far ahead as
+/// events of their own, named `<series>_<time>`.
+fn in_series(uid: &str, written: &HashSet<String>) -> bool {
+    (uid.rsplit_once('_')).is_some_and(|(series, _)| written.contains(series))
 }
 
 /// One message is one entry: the copy in another folder adds its folder.

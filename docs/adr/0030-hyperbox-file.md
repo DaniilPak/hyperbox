@@ -20,6 +20,8 @@ The strongest rule: an import into a Hyperbox that is in use **never doubles, ch
 ### Export
 Mail comes from the server, not from the store: the store keeps no original messages. When an account does not answer, the file is ready without its mail, the page says which and how many, and "Try them again" adds only what is missing. The file gets its name only when it is complete.
 
+Events come from the store. Only calendars that the account can write to go in: the events of a holiday or a followed calendar would land in the main calendar of an account that does not have it.
+
 ### Import: how things join
 - **Accounts** match by address, in any case, and by the other addresses of an account here. One that is here keeps its servers, sign-in, name, color, order and choices; only an empty sender name or a missing signature is filled. Its sign-in is replaced only when the keyring has none at all and the service is the same. A new account comes after the ones here, with a free name and color.
 - **Settings** are off when this Hyperbox has accounts. One value replaces the one here; a list (snippets, senders with images, views, domains, notification choices, words, themes) gets what it does not have. A theme never writes over another.
