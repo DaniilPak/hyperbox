@@ -19,6 +19,8 @@ Popover {
     property date now: new Date()
     property bool allowPast: false
     property bool dateOnly: false
+    // No day before this one can be chosen; unset: no bound.
+    property date minimumDate: new Date(NaN)
     property string confirmText: qsTr("Schedule")
     property bool showSendSummary: true
     property string clockFormat: dateLocale.timeFormat(Locale.ShortFormat)
@@ -42,7 +44,13 @@ Popover {
         : !dateOnly && (when.getHours() * 60 + when.getMinutes() !== minutes || !sameDay(when, day)) ? qsTr("This time does not exist on the selected day.")
         : !allowPast && when <= now ? qsTr("Pick a time later than now.") : ""
     readonly property date today: dayOf(now.getFullYear(), now.getMonth(), now.getDate())
-    readonly property bool firstMonth: month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth()
+    // The first day that can be chosen; invalid when every day can.
+    readonly property date earliest: {
+        const min = isNaN(minimumDate.getTime()) ? null
+            : dayOf(minimumDate.getFullYear(), minimumDate.getMonth(), minimumDate.getDate())
+        if (!allowPast && !(min > today)) return today
+        return min ?? new Date(NaN)
+    }
 
     function dayOf(y, m, d) { return new Date(y, m, d) }
     function sameDay(a, b) {
@@ -70,12 +78,12 @@ Popover {
     }
     // Focus `date`, if it can be chosen, and show its month.
     function focusOn(date) {
-        if (!allowPast && date < today) return false
+        if (date < earliest) return false
         focusDay = date
         showMonth(date)
         return true
     }
-    // Arrows: the next day by `step` days that is not past.
+    // Arrows: the next day by `step` days that can be chosen.
     function moveDays(step) {
         let d = focusDay
         for (let i = 0; i < 366; i++) {
@@ -87,10 +95,10 @@ Popover {
     // Page Up, Page Down and the month buttons: the same day number, or the month's last day.
     function moveMonths(step) {
         const target = dayOf(month.getFullYear(), month.getMonth() + step, 1)
-        if (!allowPast && target < dayOf(now.getFullYear(), now.getMonth(), 1)) return
+        if (target < dayOf(earliest.getFullYear(), earliest.getMonth(), 1)) return
         const last = dayOf(target.getFullYear(), target.getMonth() + 1, 0).getDate()
         const d = dayOf(target.getFullYear(), target.getMonth(), Math.min(focusDay.getDate(), last))
-        focusDay = !allowPast && d < today ? today : d
+        focusDay = d < earliest ? earliest : d
         showMonth(target)
     }
     function schedule() {
@@ -151,7 +159,7 @@ Popover {
             icon.name: "chevron-left"
             text: qsTr("Previous month")
             kbd: "Page Up"
-            enabled: control.allowPast || !control.firstMonth
+            enabled: !(control.earliest >= control.month)
             onClicked: control.moveMonths(-1)
         }
         IconButton {
@@ -189,7 +197,7 @@ Popover {
             case Qt.Key_Right: control.moveDays(1); break
             case Qt.Key_Up: control.moveDays(-7); break
             case Qt.Key_Down: control.moveDays(7); break
-            case Qt.Key_Home: control.focusOn(control.dayOf(control.focusDay.getFullYear(), control.focusDay.getMonth(), control.focusDay.getDate() - week)) || control.focusOn(control.today); break
+            case Qt.Key_Home: control.focusOn(control.dayOf(control.focusDay.getFullYear(), control.focusDay.getMonth(), control.focusDay.getDate() - week)) || control.focusOn(control.earliest); break
             case Qt.Key_End: control.focusOn(control.dayOf(control.focusDay.getFullYear(), control.focusDay.getMonth(), control.focusDay.getDate() + 6 - week)); break
             case Qt.Key_PageUp: control.moveMonths(-1); break
             case Qt.Key_PageDown: control.moveMonths(1); break
@@ -231,7 +239,7 @@ Popover {
                     required property int index
                     readonly property date date: control.dayOf(control.month.getFullYear(), control.month.getMonth(), index - grid.lead + 1)
                     readonly property bool outside: date.getMonth() !== control.month.getMonth()
-                    readonly property bool past: !control.allowPast && date < control.today
+                    readonly property bool past: date < control.earliest
                     readonly property bool isToday: control.sameDay(date, control.today)
                     readonly property bool chosen: control.sameDay(date, control.day)
                     readonly property bool focused: control.sameDay(date, control.focusDay)

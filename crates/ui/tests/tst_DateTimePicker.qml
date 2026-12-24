@@ -152,6 +152,19 @@ Item {
                   check(!picker.below && picker.y + picker.height === low.y - 8, "above its anchor when there is no room under it")
                   picker.close()
               } },
+            { what: "it closes", until: () => !picker.visible,
+              then: () => {
+                  picker.minimumDate = new Date(2026, 10, 20, 12)
+                  picker.openAt(new Date(2026, 10, 23, 8, 0))
+              } },
+            { what: "a lower bound", until: () => picker.opened,
+              then: () => {
+                  check(!cell(19).enabled && cell(20).enabled, "days before the minimum are blocked")
+                  check(!button("Previous month").enabled, "no month before the minimum")
+                  for (let i = 0; i < 5; i++) test.key(Qt.Key_Left)
+                  check(picker.focusDay.getDate() === 20, "Left stops at the minimum; got " + picker.focusDay)
+                  picker.close()
+              } },
         ]
     }
 }

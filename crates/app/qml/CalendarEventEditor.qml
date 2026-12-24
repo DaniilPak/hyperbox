@@ -26,6 +26,8 @@ CalendarQuickCard {
     property date endValue
     readonly property string clockFormat: MailService.nowMs > 0 ? "h:mm AP" : Format.locale.timeFormat(Locale.ShortFormat)
     property var occurrence
+    // The calendar\'s color; without one, the account\'s.
+    property color markColor: "transparent"
     readonly property var guests: guestField.guests
     property string requestId
     property string failure
@@ -192,7 +194,7 @@ CalendarQuickCard {
             RowLayout {
                 Layout.fillWidth: true; spacing: Theme.space2
                 Layout.preferredHeight: Theme.controlMd
-                AccountMark { tone: editor.occurrence?.tone ?? 1; dotSize: 8 }
+                AccountMark { tone: editor.occurrence?.tone ?? 1; color: editor.markColor; dotSize: 8 }
                 Label {
                     Layout.fillWidth: true; style: Theme.text.control; elide: Text.ElideRight
                     text: [editor.occurrence?.calendar, editor.occurrence?.account]

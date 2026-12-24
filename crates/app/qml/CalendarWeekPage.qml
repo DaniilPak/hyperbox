@@ -1452,6 +1452,7 @@ FocusScope {
     Loader {
         id: details; active: false
         sourceComponent: EventDetailsCard {
+            markColor: event ? eventPalette.eventColors(event.tone, event.shade, event.calendarKey).bar : "transparent"
             gravatar: root.gravatar
             senderFaces: root.senderFaces
             bookingFor: event => root.bookingOf(event)
@@ -1489,6 +1490,7 @@ FocusScope {
         id: eventEditor; active: false
         sourceComponent: CalendarEventEditor {
             model: root.weekModel; retainOnOutside: root.embedded
+            markColor: occurrence ? eventPalette.eventColors(occurrence.tone, occurrence.shade, occurrence.calendarKey).bar : "transparent"
             ownAddress: root.accounts.find(a => a.key === "a:" + occurrence?.accountId)?.address ?? ""
             onClosed: { root.selectedKey = ""; drafts.formClosed() }
         }
@@ -1498,10 +1500,17 @@ FocusScope {
         sourceComponent: CalendarQuickCreate {
             retainOnOutside: root.embedded
             anchorItem: root.formAnchor
+            // A start picked in another week takes the draft block off the screen.
+            held: root.shownMode !== "month" && root.formAnchor === range.front?.slot
+                && (root.draftColumn < root.firstVisibleDay || root.draftColumn >= root.firstVisibleDay + root.dayCount)
             choices: root.writableCalendars
             day: root.draftDay; firstMinute: root.draftFirst; lastMinute: root.draftLast
             calendarKey: ""; formatClock: root.clockText
             onTimeEdited: (first, last) => { root.draftFirst = first; root.draftLast = last }
+            onDayEdited: value => {
+                root.draftDay = value
+                root.draftColumn = Math.round((root.utcDay(value) - root.utcDay(root.rangeStart)) / 86400000)
+            }
             onSaveRequested: (cal, title, start, end, id, guests, meet, recurrence) => {
                 root.writeKinds.set(id, "create")
                 if (recurrence) weekModel.createRecurringEvent(cal, title, start, end, id, guests, meet, recurrence)

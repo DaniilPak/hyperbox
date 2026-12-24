@@ -8,6 +8,8 @@ CalendarPopover {
     id: card
     objectName: "eventDetailsCard"
     property var event: null
+    // The calendar's color; without one, the account's.
+    property color markColor: "transparent"
     property bool guestsExpanded: true
     property bool gravatar: false
     property string senderFaces: "initials"
@@ -162,7 +164,7 @@ CalendarPopover {
             spacing: 7
             RowLayout {
                 Layout.fillWidth: true
-                AccountMark { tone: card.event?.tone ?? 1; dotSize: 8 }
+                AccountMark { tone: card.event?.tone ?? 1; color: card.markColor; dotSize: 8 }
                 Label {
                     Layout.fillWidth: true
                     text: [card.event?.calendar, card.event?.account].filter((name, i, names) => name && names.indexOf(name) === i).join(" · ")

@@ -9,10 +9,17 @@ Controls.Popup {
     // popover at the point of activation. Keyboard and accessible actions use the focused item.
     property var anchorPoint: null
     property bool leftOfAnchor: false
+    // The anchor is not on the screen: the popover stays where it is, inside the window.
+    property bool held: false
     function place() {
         if (!parent) return
         const inset = 8, gap = 12
         const maxX = parent.width - width - inset, maxY = parent.height - height - inset
+        if (held) {
+            x = Math.max(inset, Math.min(maxX, x))
+            y = Math.max(inset, Math.min(maxY, y))
+            return
+        }
         if (!anchorItem) {
             x = Math.max(inset, (parent.width - width) / 2)
             y = Math.max(inset, (parent.height - height) / 2)
