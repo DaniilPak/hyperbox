@@ -19,7 +19,9 @@ pub(super) enum Action {
     Save(String, String, i32),
     Discard(String, i32),
     Open(String),
-    Imported(Box<(EditorDraft, Draft, String)>),
+    /// A server draft read for the editor: it, its MIME draft, its remote id, and the message id
+    /// that openServerDraft asked for.
+    Imported(Box<(EditorDraft, Draft, String, String)>),
     Barrier(SyncSender<bool>),
 }
 
@@ -229,17 +231,17 @@ impl Worker {
                 return;
             }
             Action::Open(key) => {
-                let result = s.engine.editor(key, None).await.and_then(|v| {
+                let result = s.engine.editor(key.clone(), None).await.and_then(|v| {
                     v.ok_or_else(|| Error::NotFound("This draft is no longer available.".into()))
                 });
-                opened(qt, result);
+                opened(qt, key, result);
                 return;
             }
             Action::Imported(import) => {
-                let (snapshot, original, remote) = *import;
+                let (snapshot, original, remote, asked) = *import;
                 let result = s.engine.import_editor(snapshot, original, remote).await;
                 refresh(s, qt).await;
-                opened(qt, result);
+                opened(qt, asked, result);
                 return;
             }
             Action::Discard(key, revision) => {
@@ -352,12 +354,17 @@ fn barrier(
     }
 }
 
-fn opened(qt: &CxxQtThread<qobject::Composer>, result: Result<String>) {
-    let _ = qt.queue(move |c| match result {
-        Ok(json) => c.draft_opened(QString::from(json.as_str())),
-        Err(e) => c.draft_open_failed(QString::from(
-            format!("Hyperbox could not open the draft: {e}").as_str(),
-        )),
+/// Answers `openDraft` or `openServerDraft`, which asked for `asked`.
+fn opened(qt: &CxxQtThread<qobject::Composer>, asked: String, result: Result<String>) {
+    let _ = qt.queue(move |c| {
+        let asked = QString::from(asked.as_str());
+        match result {
+            Ok(json) => c.draft_opened(QString::from(json.as_str()), asked),
+            Err(e) => c.draft_open_failed(
+                QString::from(format!("Hyperbox could not open the draft: {e}").as_str()),
+                asked,
+            ),
+        }
     });
 }
 
@@ -401,6 +408,7 @@ impl qobject::Composer {
         let qt = self.qt_thread();
         let actions = self.outbox_actions.clone();
         let s = service();
+        let asked = (message as i64).to_string();
         s.spawn(async move {
             let result = async {
                 let meta = s
@@ -454,7 +462,10 @@ impl qobject::Composer {
                     .as_ref()
                     .ok_or_else(|| Error::Invalid("The composer closed.".into()))?
                     .send(OutboxAction::Editor(Action::Imported(Box::new((
-                        editor, draft, remote,
+                        editor,
+                        draft,
+                        remote,
+                        asked.clone(),
                     )))))
                     .map_err(|_| Error::Invalid("The composer closed.".into()))?;
                 Ok(None)
@@ -462,8 +473,8 @@ impl qobject::Composer {
             .await;
             match result {
                 Ok(None) => {}
-                Ok(Some(json)) => opened(&qt, Ok(json)),
-                Err(e) => opened(&qt, Err(e)),
+                Ok(Some(json)) => opened(&qt, asked, Ok(json)),
+                Err(e) => opened(&qt, asked, Err(e)),
             }
         });
     }

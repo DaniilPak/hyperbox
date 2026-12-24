@@ -195,12 +195,26 @@ Item {
     function discardDraftMessage(m) {
         const saved = savedDraft(m.draft_key)
         if (saved) {
-            awaiting = { draftId: saved.id, kind: saved.kind, discard: true }
-            resumeDraft(saved.id)
-        } else {
-            awaiting = { serverMessage: m.id, discard: true }
+            discardSaved(saved.id)
+        } else if (!discarding.includes(String(m.id))) {
+            // Once: the answer to a second press would open the discarded draft again.
+            discarding = discarding.concat([String(m.id)])
             Composer.openServerDraft(m.id)
         }
+    }
+    // The drafts asked for only to be discarded: a draft's id, or a server draft's message id, as
+    // Composer answers it (`asked`). Another draft or a new message can open before they come.
+    property var discarding: []
+    function discardSaved(id) {
+        if (discarding.includes(id)) return
+        if (!windowOf(id)) discarding = discarding.concat([id])
+        resumeDraft(id)
+    }
+    // Whether `asked` came to be discarded; it is not expected any more.
+    function takeDiscarding(asked) {
+        if (!discarding.includes(asked)) return false
+        discarding = discarding.filter(x => x !== asked)
+        return true
     }
     function openLine() {
         if (closedReply && inThread(closedReply.message)) show(closedReply)
@@ -212,8 +226,7 @@ Item {
             closedReply = null
             discard(state)
         } else if (storedReply) {
-            awaiting = { draftId: storedReply.id, kind: storedReply.kind, discard: true }
-            resumeDraft(storedReply.id)
+            discardSaved(storedReply.id)
         }
     }
     readonly property bool inlineEditing: replying && (replyEditor.editor.activeFocus
@@ -391,6 +404,8 @@ Item {
     }
     // The composition that waits for `started`.
     property var awaiting: null
+    // Whether the draft that `asked` names (Composer.draftOpened) is the one that `awaiting` waits for.
+    function awaits(asked) { return !!awaiting && asked === String(awaiting.serverMessage ?? awaiting.draftId) }
     property int nextKey: 1
     // A toast's "slot": the flow for the app's toast, or a compose window for its own. Each has
     // these properties.
@@ -2054,22 +2069,23 @@ Item {
     Connections {
         target: Composer
 
-        function onDraftOpened(json) {
+        function onDraftOpened(json, asked) {
             let state = JSON.parse(json)
-            // A server draft's card, or a saved draft's line or card.
-            const asked = flow.awaiting?.serverMessage !== undefined || flow.awaiting?.draftId === state.draftId ? flow.awaiting : null
-            if (asked) {
-                flow.awaiting = null
-                if (asked.kind) state = flow.withReplyMode(state, asked.kind)
-                if (asked.discard) {
-                    flow.discard(state)
-                    return
-                }
+            // Discard on a draft's card or line.
+            if (flow.takeDiscarding(asked)) {
+                flow.discard(state)
+                return
             }
-            flow.openSaved(state, asked?.inWindow === true)
+            // A server draft's card, or a saved draft's line or card.
+            const wanted = flow.awaits(asked) ? flow.awaiting : null
+            if (wanted) {
+                flow.awaiting = null
+                if (wanted.kind) state = flow.withReplyMode(state, wanted.kind)
+            }
+            flow.openSaved(state, wanted?.inWindow === true)
         }
-        function onDraftOpenFailed(text) {
-            if (flow.awaiting?.serverMessage !== undefined || flow.awaiting?.discard || flow.awaiting?.inWindow) flow.awaiting = null
+        function onDraftOpenFailed(text, asked) {
+            if (!flow.takeDiscarding(asked) && flow.awaits(asked)) flow.awaiting = null
             flow.notify(text)
         }
         // A stored image of a composition, as a file the editor shows (showInline).
