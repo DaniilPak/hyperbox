@@ -41,7 +41,7 @@ Item {
             at.scroll = Qt.point(0, at.scroll.y + shift - origin(now))
             at.narrow = Motion.value(narrowFade.from, narrowFade.to, narrowFade.curve, narrowFade.startedAt, narrowFade.duration)
             narrowFade.stop()
-            narrowBase.opacity = narrowText.opacity = at.narrow
+            narrowBase.opacity = narrowText.opacity = narrowMeta.opacity = at.narrow
             held = at
         }
         was = list.places()
@@ -65,10 +65,10 @@ Item {
         narrowFade.stop()
         narrowFade.from = held?.narrow ?? (widens ? 1 : 0)
         narrowFade.to = widens ? 0 : 1
-        narrowFade.curve = widens ? Theme.spring.smooth.curve : Theme.easing.exit
+        narrowFade.curve = widens ? Theme.easing.standard : Theme.easing.exit
         narrowFade.duration = duration
         narrowFade.startedAt = Date.now()
-        narrowBase.opacity = narrowText.opacity = narrowFade.from
+        narrowBase.opacity = narrowText.opacity = narrowMeta.opacity = narrowFade.from
         narrowFade.start()
         running = true
     }
@@ -77,7 +77,7 @@ Item {
         narrowFade.stop()
         running = false
         was = now = held = oldPicture = newPicture = null
-        for (const pieces of [base, texts, metas, heads, tails, leads, narrowBase, narrowText]) pieces.model = []
+        for (const pieces of [base, texts, metas, heads, tails, leads, narrowBase, narrowText, narrowMeta]) pieces.model = []
     }
 
     // The top of a picture's rows in the shared coordinate; an empty list's words hang on their middle.
@@ -132,6 +132,8 @@ Item {
         narrowBase.model = middle ? [] : [piece(whole, 0, rows ? narrow.textX : narrow.width)]
         texts.model = rows ? spans.map(s => piece(s, s.at.textX, s.at.width - s.at.textX)) : []
         narrowText.model = rows ? each(whole, narrow.rows, (s, r) => piece(s, narrow.textX, r.metaX - narrow.textX)) : []
+        // The row under the pointer is another one when the header's height changes.
+        narrowMeta.model = rows ? each(whole, narrow.rows, (s, r) => piece(s, r.metaX, narrow.width - r.metaX, r.metaX - narrow.width)) : []
         const left = at => at.tail.filter(t => !t.centred)
         heads.model = rows ? all(s => each(s, [...s.at.heads, ...left(s.at)], s => piece(s, 0, s.at.width))) : []
         // An empty list's words, under the line that begins at the left; that line stays at the top.
@@ -186,22 +188,30 @@ Item {
         id: body
         width: root.width
         height: root.height
-        clip: true
-        MorphMover {
-            id: scroll
-            Pieces { id: base }
-            Pieces { id: narrowBase }
+        Item {
+            anchors.fill: parent
+            clip: true
             MorphMover {
-                id: text
-                Pieces { id: texts }
-                Pieces { id: narrowText }
+                id: scroll
+                Pieces { id: base }
+                Pieces { id: narrowBase }
+                MorphMover {
+                    id: text
+                    Pieces { id: texts }
+                    Pieces { id: narrowText }
+                }
+                Pieces { id: heads }
+                MorphMover { id: centre; Pieces { id: tails } }
+                MorphMover {
+                    id: meta
+                    Pieces { id: metas }
+                    Pieces { id: narrowMeta }
+                }
             }
-            Pieces { id: heads }
-            MorphMover { id: centre; Pieces { id: tails } }
-            MorphMover { id: meta; Pieces { id: metas } }
+            Pieces { id: leads }
         }
-        Pieces { id: leads }
-        Separator { y: 0; width: parent.width }
+        // The header's line, right above the rows.
+        Separator { anchors { left: parent.left; right: parent.right; bottom: parent.top } }
     }
     Part { id: afterHead; name: "afterHead" }
     Part { id: chips; name: "chips" }
@@ -259,5 +269,6 @@ Item {
         }
         Fade { target: narrowBase }
         Fade { target: narrowText }
+        Fade { target: narrowMeta }
     }
 }

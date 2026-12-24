@@ -28,7 +28,8 @@ T.Popup {
             [qsTr("Archive"), Keymap.hint("mail.archive")], [qsTr("Move to folder"), Keymap.hint("mail.move")], [qsTr("Star"), Keymap.hint("mail.star")],
             [qsTr("Mark as read or unread"), Keymap.hint("mail.toggleRead")], [qsTr("Delete"), Keymap.hints("mail.delete").join(" ")],
             [qsTr("Select"), Keymap.hint("mail.select")], [qsTr("Undo"), Keymap.hint("app.undo")],
-            [qsTr("Show message details"), Keymap.hint("mail.details")], [qsTr("Show all shortcuts"), Keymap.hint("workspace.shortcuts")]] },
+            [qsTr("Show message details"), Keymap.hint("mail.details")], [qsTr("View original"), Keymap.hint("mail.viewOriginal")],
+            [qsTr("Show all shortcuts"), Keymap.hint("workspace.shortcuts")]] },
         { title: qsTr("Write"), rows: [
             [qsTr("Compose"), Keymap.hint("mail.compose")], [qsTr("Reply"), Keymap.hint(control.replyAllFirst ? "mail.replyAll" : "mail.reply")],
             [qsTr("Reply all"), Keymap.hint(control.replyAllFirst ? "mail.reply" : "mail.replyAll")], [qsTr("Reply to list"), Keymap.hint("mail.replyList")],

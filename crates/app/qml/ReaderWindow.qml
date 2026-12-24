@@ -203,7 +203,8 @@ Window {
                 function onSendRetryRequested(outbox) { root.compose.retrySend(outbox) }
                 function onSendEditRequested(outbox) { root.compose.undo(outbox, root.compose, "card") }
                 function onOutgoingCardAdded(outbox, card) {
-                    const launching = ["submitting", "pending"].includes(root.compose.sends.recordOf(outbox)?.shown)
+                    // A quick send is already on its way when its card shows.
+                    const launching = ["submitting", "pending", "sending"].includes(root.compose.sends.recordOf(outbox)?.shown)
                     if (!launching || !pane.flickable.atYEnd) return
                     pane.launched = card
                     pane.follow()
@@ -212,6 +213,7 @@ Window {
                     win.shell.windowRequested()
                     win.shell.openAccountSettings(account)
                 }
+                function onOriginalRequested(message) { win.shell.openOriginal(message, win.threadId) }
                 function onCalendarRequested() {
                     win.shell.windowRequested()
                     win.shell.calendarRequested(Qt.OtherFocusReason)
