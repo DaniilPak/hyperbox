@@ -202,16 +202,6 @@ impl Backends {
                 if let Some(pins) = &pins {
                     smtp = smtp.with_pin(Arc::clone(pins.get(Pinned::Submit)));
                 }
-                let smtp = Arc::new(smtp);
-                let submission = match sign_in {
-                    SignIn::Microsoft => self.graph_fallback(account, smtp, account_tokens())?,
-                    SignIn::Google => {
-                        let api = self.google().map_or(DEFAULT_BASE_URL.to_owned(), |g| g.api);
-                        let gmail = Arc::new(GmailSource::new(tokens(), &api)?);
-                        Arc::new(AliasRelaySubmission::new(smtp, gmail, &account.address))
-                    }
-                    SignIn::Password | SignIn::Fastmail => smtp,
-                };
                 let mut source = ImapSource::new(settings, credentials).with_limits(
                     &account.semantics,
                     hyperbox_providers::of_account(account).imap_limits,
@@ -226,7 +216,22 @@ impl Backends {
                     SyncWindow::Days(days) => source.with_window(days),
                     SyncWindow::All => source,
                 };
-                (Arc::new(source), submission)
+                let source = Arc::new(source);
+                // Microsoft's IMAP and SMTP take the same token: a fresh one is proof enough.
+                let smtp = Arc::new(match sign_in {
+                    SignIn::Microsoft => smtp,
+                    _ => smtp.with_mail(source.clone()),
+                });
+                let submission = match sign_in {
+                    SignIn::Microsoft => self.graph_fallback(account, smtp, account_tokens())?,
+                    SignIn::Google => {
+                        let api = self.google().map_or(DEFAULT_BASE_URL.to_owned(), |g| g.api);
+                        let gmail = Arc::new(GmailSource::new(tokens(), &api)?);
+                        Arc::new(AliasRelaySubmission::new(smtp, gmail, &account.address))
+                    }
+                    SignIn::Password | SignIn::Fastmail => smtp,
+                };
+                (source, submission)
             }
             Mail::Jmap { session, window } => {
                 let password = Arc::new(KeyringPassword {

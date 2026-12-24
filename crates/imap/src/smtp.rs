@@ -6,8 +6,8 @@
 //! Errors: no connection is [`Error::Offline`]; a 4xx reply is [`Error::Server`]; a refused
 //! sign-in (530, 534, 535) is [`Error::Auth`], except Microsoft's `535 5.7.139` that says
 //! SMTP client authentication is disabled, which is [`Blocked::SmtpAuthOff`]; any other 5xx
-//! reply is
-//! [`Error::Rejected`].
+//! reply is [`Error::Rejected`], and so is a refused sign-in that the mail server takes
+//! ([`SmtpSubmission::with_mail`]).
 //! A lost final DATA acknowledgment is [`Error::SendUnconfirmed`].
 
 use std::sync::Arc;
@@ -18,6 +18,7 @@ use hyperbox_core::contract::source::{MailSubmission, SentCopy};
 use hyperbox_core::contract::{Blocked, BoxFuture, Error, Result};
 use rustls::ClientConfig;
 
+use crate::ImapSource;
 use crate::net::{self, Conn};
 use crate::pin::{self, CertPin, is_loopback};
 use crate::settings::{Credentials, ImapSettings, Secret, Security, Server, bearer_failure, plain};
@@ -33,6 +34,8 @@ pub struct SmtpSubmission {
     saves_sent: bool,
     /// The envelope sender, whatever the From header says.
     envelope: Option<String>,
+    /// The mail server of the same Account and credentials.
+    mail: Option<Arc<ImapSource>>,
 }
 
 impl SmtpSubmission {
@@ -54,6 +57,7 @@ impl SmtpSubmission {
             tls,
             saves_sent: !settings.sent_copy,
             envelope: None,
+            mail: None,
         }
     }
 
@@ -62,6 +66,15 @@ impl SmtpSubmission {
     /// the envelope is the signed-in address, and bounces come back to the account.
     pub fn with_envelope_sender(mut self, address: &str) -> Self {
         self.envelope = Some(address.trim().to_owned());
+        self
+    }
+
+    /// Asks `mail`, the Account's mail server, when this server refuses the sign-in. If it takes
+    /// the same credentials on a new connection, only the sending is refused: that is
+    /// [`Error::Rejected`], the message is not sent, and the mail goes on. If it refuses them too,
+    /// or cannot say, the refusal stays [`Error::Auth`] and the message waits for a new sign-in.
+    pub fn with_mail(mut self, mail: Arc<ImapSource>) -> Self {
+        self.mail = Some(mail);
         self
     }
 
@@ -76,7 +89,8 @@ impl SmtpSubmission {
 
     async fn submit(&self, raw: &[u8]) -> Result<SentCopy> {
         // A refused sign-in happens before MAIL FROM, so a second attempt cannot send twice.
-        self.credentials
+        let sent = self
+            .credentials
             .sign_in(|secret| {
                 let envelope = self.envelope.as_deref();
                 send(
@@ -88,7 +102,16 @@ impl SmtpSubmission {
                     envelope,
                 )
             })
-            .await?;
+            .await;
+        match (sent, &self.mail) {
+            (Err(Error::Auth(reason)), Some(mail)) if mail.takes_sign_in().await => {
+                log::warn!("SMTP refused a sign-in that the mail server takes: {reason}");
+                return Err(Error::Rejected(format!(
+                    "the sign-in for sending ({reason})"
+                )));
+            }
+            (sent, _) => sent?,
+        }
         Ok(if self.saves_sent {
             SentCopy::ServerKept(None)
         } else {

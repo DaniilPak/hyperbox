@@ -243,6 +243,24 @@ impl ImapSource {
         Ok(session)
     }
 
+    /// Whether the server takes the credentials now: a sign-in on a connection of its own, which
+    /// then closes. The kept connection does not show it, because a server can leave it open
+    /// after the password changed.
+    pub(crate) async fn takes_sign_in(&self) -> bool {
+        let (server, user) = (&self.settings.imap, &self.settings.user);
+        self.credentials
+            .sign_in(|secret| async move {
+                let (tls, limits) = (self.tls.clone(), self.limits.clone());
+                let (mut session, preauth) = Session::reach(server, tls, limits).await?;
+                if preauth {
+                    return Err(Error::Rejected("the server asked for no sign-in".into()));
+                }
+                session.sign_in(server, user, secret).await
+            })
+            .await
+            .is_ok()
+    }
+
     fn stamp(&self) -> (u64, std::time::Instant) {
         (self.clock.now(), std::time::Instant::now())
     }

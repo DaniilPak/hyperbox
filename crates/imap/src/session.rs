@@ -373,7 +373,12 @@ impl Session {
         Ok(())
     }
 
-    async fn sign_in(&mut self, server: &Server, user: &str, secret: Secret) -> Result<()> {
+    pub(crate) async fn sign_in(
+        &mut self,
+        server: &Server,
+        user: &str,
+        secret: Secret,
+    ) -> Result<()> {
         match secret {
             Secret::Token(token, sasl) => {
                 let (mechanism, response) = sasl.initial_response(user, server, &token);
