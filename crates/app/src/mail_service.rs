@@ -917,7 +917,7 @@ impl qobject::MailService {
         let id = ThreadId(thread as i64);
         let qt = self.qt_thread();
         let s = service();
-        s.spawn(async move {
+        s.spawn_change(async move {
             if let Err(e) = action(s, id).await {
                 let text = e.to_string();
                 let _ = qt.queue(move |service| service.notice(QString::from(text.as_str())));

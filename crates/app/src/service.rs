@@ -47,6 +47,7 @@ pub(crate) mod booking;
 pub mod bridge;
 pub(crate) mod caldav;
 pub(crate) mod calendar;
+mod changes;
 mod gmail;
 mod graph_move;
 mod microsoft;
@@ -109,6 +110,8 @@ impl Mode {
 pub struct Service {
     runtime: Runtime,
     pub engine: Engine,
+    /// The person's changes on their way to the store.
+    changes: Arc<changes::Changes>,
     /// The app's read connections (real mode); `None` in the demo, whose store is in memory.
     reads: Option<Arc<Reads>>,
     accounts: tokio::sync::watch::Sender<HashMap<AccountId, Account>>,
@@ -294,6 +297,7 @@ impl Service {
         let service = Self {
             runtime,
             engine: parts.engine,
+            changes: Default::default(),
             reads: parts.reads,
             accounts: tokio::sync::watch::Sender::new(parts.accounts),
             account_changes: Default::default(),
@@ -894,6 +898,23 @@ impl Service {
         work: impl Future<Output = ()> + Send + 'static,
     ) -> tokio::task::AbortHandle {
         self.runtime.spawn(work).abort_handle()
+    }
+
+    /// Runs a change that the person made: a quit waits for it ([`Service::finish_changes`]).
+    pub fn spawn_change(&self, work: impl Future<Output = ()> + Send + 'static) {
+        let running = self.changes.start();
+        self.spawn(async move {
+            work.await;
+            drop(running);
+        });
+    }
+
+    /// Waits until the store has every change that the person made, at the end of the app. A
+    /// store that hangs does not keep the app: after `limit` it goes.
+    pub fn finish_changes(&self, limit: std::time::Duration) {
+        if !self.changes.wait(limit) {
+            log::warn!("the app ended before the store had every change");
+        }
     }
 
     /// Reads the store on a blocking thread, for the app's lists and the reader: on the app's
@@ -1559,6 +1580,7 @@ mod tests {
         Service {
             runtime,
             engine: parts.engine,
+            changes: Default::default(),
             reads: parts.reads,
             accounts: tokio::sync::watch::Sender::new(parts.accounts),
             account_changes: Default::default(),

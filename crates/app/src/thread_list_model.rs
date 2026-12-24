@@ -1438,7 +1438,7 @@ impl qobject::ThreadListModel {
         }
         let qt = self.qt_thread();
         let s = service();
-        s.spawn(async move {
+        s.spawn_change(async move {
             let error = action(s, id).await.err().map(|e| e.to_string());
             let _ = qt.queue(move |mut model| {
                 match error {

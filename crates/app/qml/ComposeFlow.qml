@@ -467,6 +467,8 @@ Item {
     property bool quitAfterDialog: false
     // The app must end: Main.qml quits; a test counts it.
     signal quitRequested()
+    // The app is about to end: the host ends what still waits for a motion.
+    signal leaving()
     // The quit did not happen: the person kept working at the question, or a draft could not be
     // saved. Main tells the platform, so a quit the system waits for gets its answer.
     signal quitCancelled()
@@ -1924,6 +1926,8 @@ Item {
     // ack has not come counts too: the flush ran every Send asked before it.
     function mayQuit() {
         if (quitting) return true
+        // Here too: a close of the main window can end the app with no quit flow after this.
+        leaving()
         if (!flushDrafts()) {
             quitCancelled()
             return false
@@ -1934,6 +1938,7 @@ Item {
         return false
     }
     function quit() {
+        leaving()
         // Before the flush: its wait for the engine also runs the releases.
         sends.releaseQuitHolds()
         if (!flushDrafts()) return

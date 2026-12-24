@@ -401,7 +401,12 @@ AppFrame {
     // to the first row after them; the toast names the count.
     property var removal: null
     function removeTogether(rows, kind, destination = -1, name = "") {
-        if (removal) return
+        // A second action while rows still leave: the first ends at once, so neither is lost.
+        if (removal) {
+            endRemoval()
+            rows = rows.filter(r => inbox.rowOf(r.id) >= 0)
+            if (rows.length === 0) return
+        }
         const ids = rows.map(r => r.id)
         const at = ids.map(id => inbox.rowOf(id)).filter(i => i >= 0)
         let next = !paged && paneOpen && inbox.rowOf(heldThread) >= 0 && !ids.includes(heldThread) ? heldThread : -1
@@ -417,6 +422,12 @@ AppFrame {
         id: fadeRows
         interval: Theme.fade(Theme.duration.exit) + Theme.duration.base * Theme.motionScale
         onTriggered: root.finishRemoval()
+    }
+    // The rows leave at once: another action, or a quit, does not wait for the motion.
+    function endRemoval() {
+        if (!removal) return
+        fadeRows.stop()
+        finishRemoval()
     }
     function finishRemoval() {
         const r = removal
@@ -651,6 +662,7 @@ AppFrame {
         outbox: JSON.parse(Composer.outboxJson).filter(m => !m.scheduled)
         canArchive: thread => actions.current?.id === thread && actions.current.inInbox && actions.current.canArchive
         onArchiveRequested: thread => inbox.archive(thread)
+        onLeaving: root.endRemoval()
         // Undo of Send and archive: the thread is in the Inbox again and opens there.
         onArchiveUndone: thread => {
             MailService.unarchiveThread(thread)
