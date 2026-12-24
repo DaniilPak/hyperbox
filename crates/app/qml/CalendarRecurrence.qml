@@ -12,12 +12,28 @@ ColumnLayout {
     property string ending: "never"
     property string monthly: "date"
     property date until: day
+    // A last date the person chose stays; the default one moves with the start.
+    property bool untilPicked: false
+    // The days the event covers, for the overlap hint.
+    property int eventDays: 1
     property alias intervalText: intervalInput.text
     property alias countText: countInput.text
     readonly property bool pickerVisible: endPicker.item?.visible ?? false
     readonly property int startDay: day.getDay() || 7
     readonly property int weekOfMonth: 1 + Math.floor((day.getDate()-1)/7)
     readonly property bool isLastWeekday: new Date(day.getFullYear(),day.getMonth(),day.getDate()+7).getMonth() !== day.getMonth()
+    // The fewest days from one start of the series to the next.
+    readonly property real gapDays: {
+        if (!rule) return Infinity
+        const every = rule.interval
+        if (rule.frequency === "MONTHLY") return 28 * every
+        if (rule.frequency === "YEARLY") return 365 * every
+        if (rule.frequency !== "WEEKLY") return every
+        const days = [...rule.weekdays].sort((a, b) => a - b)
+        return days.slice(1).reduce((gap, d, i) => Math.min(gap, d - days[i]),
+                                    7 * every - (days[days.length - 1] - days[0]))
+    }
+    readonly property bool overlaps: !error && eventDays > gapDays
     readonly property var rule: {
         if (preset === "none") return null
         const custom = preset === "custom"
@@ -30,6 +46,7 @@ ColumnLayout {
         return result
     }
     readonly property string error: {
+        if (preset === "workdays" && startDay > 5) return qsTr("Start on a weekday, or choose another repeat.")
         if (preset !== "custom") return ""
         if (!intervalInput.acceptableInput) return qsTr("Enter a repeat interval from 1 to 999.")
         if (ending === "count" && !countInput.acceptableInput) return qsTr("Choose 1 to 730 occurrences.")
@@ -38,10 +55,24 @@ ColumnLayout {
         return ""
     }
     spacing: 0
+    // The weekday the form chose itself, as the start's: a new start takes its place. A day the
+    // person chose stays; then this is 0.
+    property int autoDay: 0
+    onStartDayChanged: {
+        if (!weekdays.length) return
+        const kept = weekdays.filter(d => d !== autoDay)
+        autoDay = kept.includes(startDay) ? 0 : startDay
+        weekdays = autoDay ? [...kept, startDay] : kept
+    }
+    onIsLastWeekdayChanged: if (!isLastWeekday && monthly === "last") monthly = "date"
+    onDayChanged: if (!untilPicked) until = defaultUntil()
+    function defaultUntil() {
+        return new Date(day.getFullYear(),day.getMonth()+1,day.getDate(),12)
+    }
     function reset() {
-        preset = "none"; frequency = "WEEKLY"; weekdays = [startDay]; monthly = "date"
+        preset = "none"; frequency = "WEEKLY"; weekdays = [startDay]; autoDay = startDay; monthly = "date"
         ending = "never"; intervalText = "1"; countText = "10"
-        until = new Date(day.getFullYear(),day.getMonth()+1,day.getDate(),12)
+        untilPicked = false; until = defaultUntil()
     }
     component NumberField: T.TextField {
         id: control
@@ -203,12 +234,18 @@ ColumnLayout {
             }
         }
     }
+    Label {
+        visible: root.overlaps
+        Layout.fillWidth: true; Layout.leftMargin: presetRow.contentOffset
+        wrapMode: Text.WordWrap; style: Theme.text.caption; color: Theme.fgMuted
+        text: qsTr("Repeats overlap: the event is longer than the repeat interval.")
+    }
     Loader {
         id: endPicker; active: false; visible: active
         sourceComponent: DateTimePicker {
             anchor: untilButton; allowPast: true; dateOnly: true; showSendSummary: false
             label: qsTr("Last date"); confirmText:qsTr("Choose date")
-            onAccepted: date => root.until = date
+            onAccepted: date => { root.until = date; root.untilPicked = true }
         }
     }
 }

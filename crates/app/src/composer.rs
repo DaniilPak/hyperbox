@@ -77,12 +77,14 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "draftFailed"]
         fn draft_failed(self: Pin<&mut Composer>, id: QString, revision: i32, text: QString);
+        /// The answer to openDraft or openServerDraft. `asked` is what was asked for: the draft's
+        /// id, or the server draft's message id as text.
         #[qsignal]
         #[cxx_name = "draftOpened"]
-        fn draft_opened(self: Pin<&mut Composer>, json: QString);
+        fn draft_opened(self: Pin<&mut Composer>, json: QString, asked: QString);
         #[qsignal]
         #[cxx_name = "draftOpenFailed"]
-        fn draft_open_failed(self: Pin<&mut Composer>, text: QString);
+        fn draft_open_failed(self: Pin<&mut Composer>, text: QString, asked: QString);
         #[qinvokable]
         #[cxx_name = "newDraftId"]
         fn new_draft_id(self: &Composer) -> QString;

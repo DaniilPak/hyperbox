@@ -11,6 +11,8 @@ CalendarQuickCard {
     objectName: "calendarQuickCreate"
     bodyHeight: column.implicitHeight
     blockDismissal: saving || repeatForm.pickerVisible || startButton.open || endButton.open
+        || (picker.item?.visible ?? false)
+    readonly property var datePicker: picker.item
     required property var choices
     required property date day
     required property int firstMinute
@@ -26,6 +28,10 @@ CalendarQuickCard {
     property bool addMeet: false
     // An all-day event covers the whole day: it has no times, and the provider keeps it as a date.
     property bool allDay: false
+    // An all-day event's days after `day`, so a new start keeps the length.
+    property int extraDays: 0
+    readonly property date lastDay: dayAfter(extraDays)
+    signal dayEdited(date value)
     readonly property var guests: guestField.guests
     signal cancelConsentRequested()
     property alias title: titleInput.text
@@ -39,9 +45,12 @@ CalendarQuickCard {
     property int endMinute: lastMinute
     readonly property date start: atMinute(startMinute)
     readonly property date end: atMinute(endMinute)
-    readonly property bool validRange: allDay || startMinute >= 0 && endMinute > startMinute && start < end
+    readonly property bool validRange: allDay ? extraDays >= 0 : startMinute >= 0 && endMinute > startMinute && start < end
         && start.getHours() * 60 + start.getMinutes() === startMinute
         && (endMinute === 1440 || end.getHours() * 60 + end.getMinutes() === endMinute)
+    readonly property string validationText: errorText || repeatForm.error || guestField.error
+        || (validRange ? "" : allDay ? qsTr("Choose an end date on or after the start date.")
+                                     : qsTr("Choose an end time after the start."))
     readonly property bool canSave: !saving && title.trim().length > 0 && validRange
         && !repeatForm.error && choices.some(c => c.value === calendarKey)
     readonly property int durationMinutes: validRange ? Math.round((end - start) / 60000) : 0
@@ -49,11 +58,26 @@ CalendarQuickCard {
     function atMinute(value) {
         return new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, value)
     }
+    // Noon, so a clock change never moves the day.
+    function dayAfter(count) {
+        return new Date(day.getFullYear(), day.getMonth(), day.getDate() + count, 12)
+    }
+    function daysTo(value) {
+        return Math.round((Date.UTC(value.getFullYear(), value.getMonth(), value.getDate())
+            - Date.UTC(day.getFullYear(), day.getMonth(), day.getDate())) / 86400000)
+    }
+    function chooseDay(button, pickingStart) {
+        picker.active = true
+        picker.item.anchor = button
+        picker.item.pickingStart = pickingStart
+        picker.item.openAt(pickingStart ? dayAfter(0) : lastDay)
+    }
     function draftFields() {
         return { title, calendarKey, requestId,
-            guestText: guestField.text, guestList: guestField.guests, addMeet, allDay, uncertain: uncertain || saving, errorText,
-            repeat: { preset: repeatForm.preset, frequency: repeatForm.frequency, weekdays: repeatForm.weekdays,
+            guestText: guestField.text, guestList: guestField.guests, addMeet, allDay, extraDays, uncertain: uncertain || saving, errorText,
+            repeat: { preset: repeatForm.preset, frequency: repeatForm.frequency, weekdays: repeatForm.weekdays, autoDay: repeatForm.autoDay,
                 ending: repeatForm.ending, monthly: repeatForm.monthly, until: Qt.formatDate(repeatForm.until,"yyyy-MM-dd"),
+                untilPicked: repeatForm.untilPicked,
                 interval: repeatForm.intervalText, count: repeatForm.countText } }
     }
     function restoreFields(fields) {
@@ -61,12 +85,14 @@ CalendarQuickCard {
         // The draft's own `first` and `last` came back as firstMinute and lastMinute.
         startMinute = firstMinute; endMinute = lastMinute
         guestField.reset(fields.guestList ?? []); guestField.text = fields.guestText; guestField.adding = !!fields.guestText
-        addMeet = fields.addMeet; allDay = fields.allDay ?? false; uncertain = fields.uncertain; errorText = fields.errorText
+        addMeet = fields.addMeet; allDay = fields.allDay ?? false; extraDays = fields.extraDays ?? 0; uncertain = fields.uncertain; errorText = fields.errorText
         const repeat = fields.repeat
         repeatForm.preset = repeat.preset; repeatForm.frequency = repeat.frequency; repeatForm.weekdays = repeat.weekdays
+        repeatForm.autoDay = repeat.autoDay ?? 0
         repeatForm.ending = repeat.ending; repeatForm.monthly = repeat.monthly
         repeatForm.intervalText = repeat.interval; repeatForm.countText = repeat.count
         repeatForm.until = new Date(repeat.until+"T12:00:00")
+        repeatForm.untilPicked = repeat.untilPicked ?? false
         place(); open()
     }
     function begin(key, id) {
@@ -76,6 +102,7 @@ CalendarQuickCard {
         guestField.reset([])
         addMeet = false
         allDay = false
+        extraDays = 0
         repeatForm.reset()
         uncertain = false
         waitingForGoogle = false
@@ -94,9 +121,8 @@ CalendarQuickCard {
         const guestsJson = JSON.stringify(guestField.emails)
         const rule = repeatForm.rule ? JSON.stringify(repeatForm.rule) : ""
         if (allDay) {
-            const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)
             saveAllDayRequested(calendarKey, title.trim(), Qt.formatDate(day, "yyyy-MM-dd"),
-                Qt.formatDate(next, "yyyy-MM-dd"), requestId, guestsJson, addMeet, rule)
+                Qt.formatDate(dayAfter(extraDays + 1), "yyyy-MM-dd"), requestId, guestsJson, addMeet, rule)
         } else {
             saveRequested(calendarKey, title.trim(), start.getTime(), end.getTime(), requestId,
                 guestsJson, addMeet, rule)
@@ -122,6 +148,7 @@ CalendarQuickCard {
     }
 
     onOpened: titleInput.forceActiveFocus(Qt.PopupFocusReason)
+    onAboutToHide: if (picker.item?.visible) picker.item.close()
     onClosed: dismissed()
 
     contentItem: Flickable {
@@ -159,11 +186,28 @@ CalendarQuickCard {
                 Layout.topMargin: Theme.space2
                 iconName: "calendar"
                 Text {
+                    visible: !card.allDay
                     Layout.fillWidth: true; Layout.preferredHeight: Theme.controlMd
                     font: Theme.text.label.font; color: Theme.fg
                     textFormat: Text.PlainText; renderType: Text.NativeRendering
                     verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
                     text: Format.locale.toString(card.day, "dddd, MMMM d, yyyy")
+                }
+                RowLayout {
+                    visible: card.allDay
+                    // The first button's own padding, so its date lines up with the rows below.
+                    Layout.fillWidth: true; Layout.leftMargin: -Theme.space2
+                    spacing: 2
+                    DayButton {
+                        objectName: "calendarDraftStartDate"; pickingStart: true; value: card.day
+                        Accessible.name: qsTr("Change start, %1").arg(text)
+                    }
+                    Label { style: Theme.text.control; text: "–"; color: Theme.fgMuted }
+                    DayButton {
+                        objectName: "calendarDraftEndDate"; pickingStart: false; value: card.lastDay
+                        Accessible.name: qsTr("Change end, %1").arg(text)
+                    }
+                    Item { Layout.fillWidth: true }
                 }
                 AllDayCheck {
                     id: allDayCheck; objectName: "calendarDraftAllDay"
@@ -197,6 +241,7 @@ CalendarQuickCard {
             CalendarRecurrence {
                 id: repeatForm; objectName: "calendarDraftRecurrence"
                 Layout.fillWidth: true; day: card.day; enabled: card.editing
+                eventDays: card.allDay ? card.extraDays + 1 : 1
             }
             Rectangle { Layout.fillWidth: true; Layout.topMargin: Theme.space2; Layout.bottomMargin: Theme.space2; implicitHeight: 1; color: Theme.line }
             CalendarFormRow {
@@ -225,7 +270,7 @@ CalendarQuickCard {
             Label {
                 Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.danger
                 visible: text.length > 0
-                text: card.errorText || repeatForm.error || guestField.error || (card.validRange ? "" : qsTr("Choose an end time after the start."))
+                text: card.validationText
             }
             Rectangle { Layout.fillWidth: true; Layout.topMargin: Theme.space2; implicitHeight: 1; color: Theme.line }
             RowLayout {
@@ -240,6 +285,33 @@ CalendarQuickCard {
             }
         }
         WheelScroller { flickable: scroll; enabled: scroll.contentHeight > scroll.height }
+    }
+
+    Loader {
+        id: picker
+        active: false
+        sourceComponent: DateTimePicker {
+            property bool pickingStart: true
+            anchor: allDayCheck
+            allowPast: true; dateOnly: true; showSendSummary: false
+            minimumDate: pickingStart ? new Date(NaN) : card.day
+            label: pickingStart ? qsTr("Choose start") : qsTr("Choose end")
+            confirmText: qsTr("Apply")
+            onAccepted: value => {
+                if (pickingStart) card.dayEdited(value)
+                else card.extraDays = card.daysTo(value)
+            }
+        }
+    }
+
+    component DayButton: Button {
+        id: dayButton
+        property bool pickingStart
+        property date value
+        variant: "ghost"; size: "sm"
+        enabled: card.editing
+        text: Format.locale.toString(value, "MMM d, yyyy")
+        onClicked: card.chooseDay(dayButton, pickingStart)
     }
 
     // EventCreate's "All day" (.event-all): the box and its muted 12 px label, one control at the

@@ -709,7 +709,12 @@ async fn scan(
                 .await?;
             run.vanished
                 .extend(answer.vanished.iter().map(|&uid| loc(uid)));
-            (answer.messages, None)
+            // The line that could not be read can name a new message or gone ones.
+            let present = match answer.incomplete {
+                true => Some(session.uid_present(&region).await?),
+                false => None,
+            };
+            (answer.messages, present)
         }
         Some(_) if modseq > 0 => {
             let modifiers = format!("(CHANGEDSINCE {modseq})");
@@ -720,9 +725,7 @@ async fn scan(
             (answer.messages, Some(present))
         }
         _ => {
-            let answer = session
-                .uid_fetch(&region, "(UID FLAGS)", None, Budget::Listing)
-                .await?;
+            let answer = session.uid_list(&region, "(UID FLAGS)").await?;
             let present = answer.messages.iter().map(|f| f.uid).collect();
             (answer.messages, Some(present))
         }
@@ -735,7 +738,13 @@ async fn scan(
     }
     for fetched in &changed {
         let here = loc(fetched.uid);
-        let Some(flags) = fetched.flags else { continue };
+        let Some(flags) = fetched.flags else {
+            // The parser took the line without its flags: it still names a new message.
+            if !state.is_known(here) {
+                new_above.insert(fetched.uid);
+            }
+            continue;
+        };
         match state.flags(here) {
             Some(old) if old != flags => {
                 state.set_flags(here, flags);
@@ -781,12 +790,7 @@ async fn scan(
         loop {
             let lo = hi.saturating_sub(span - 1).max(1);
             let answer = session
-                .uid_fetch(
-                    &format!("{lo}:{hi}"),
-                    "(UID INTERNALDATE RFC822.SIZE)",
-                    None,
-                    Budget::Listing,
-                )
+                .uid_list(&format!("{lo}:{hi}"), "(UID INTERNALDATE RFC822.SIZE)")
                 .await?;
             let present: HashSet<u32> = answer.messages.iter().map(|f| f.uid).collect();
             let folder = state.folder(id).expect("added above");
@@ -869,12 +873,7 @@ async fn dated(session: &mut Session, uids: &UidSet) -> Result<Vec<Candidate>> {
         return Ok(Vec::new());
     }
     let answer = session
-        .uid_fetch(
-            &uids.to_string(),
-            "(UID INTERNALDATE RFC822.SIZE)",
-            None,
-            Budget::Listing,
-        )
+        .uid_list(&uids.to_string(), "(UID INTERNALDATE RFC822.SIZE)")
         .await?;
     let mut candidates: Vec<Candidate> = answer.messages.iter().map(candidate).collect();
     candidates.sort_by_key(|c| std::cmp::Reverse(c.uid));
@@ -984,14 +983,17 @@ async fn selected_headers(session: &mut Session, set: &UidSet) -> Result<Vec<Fet
     } else {
         "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER])"
     };
-    let answer = session
-        .uid_fetch(&set.to_string(), items, None, Budget::Listing)
-        .await?;
-    let headers: Vec<_> = answer
-        .messages
-        .into_iter()
-        .filter(|m| m.header.is_some())
-        .collect();
+    let answer = session.uid_list(&set.to_string(), items).await?;
+    let mut headers = Vec::with_capacity(answer.messages.len());
+    for message in answer.messages {
+        let message = match message.header {
+            None if answer.incomplete => item_by_item(session, message.uid, gmail).await?,
+            _ => message,
+        };
+        if message.header.is_some() {
+            headers.push(message);
+        }
+    }
     if gmail
         && headers
             .iter()
@@ -1000,6 +1002,37 @@ async fn selected_headers(session: &mut Session, set: &UidSet) -> Result<Vec<Fet
         return Err(gmail::incomplete());
     }
     Ok(headers)
+}
+
+/// The metadata of a message whose line could not be read: only the item that the parser does
+/// not take stays unknown.
+async fn item_by_item(session: &mut Session, uid: u32, gmail: bool) -> Result<Fetched> {
+    let mut message = Fetched {
+        uid,
+        ..Fetched::default()
+    };
+    let all = [
+        "(UID BODY.PEEK[HEADER])",
+        "(UID FLAGS)",
+        "(UID INTERNALDATE)",
+        "(UID RFC822.SIZE)",
+        "(UID X-GM-MSGID X-GM-THRID X-GM-LABELS)",
+    ];
+    for items in &all[..if gmail { 5 } else { 4 }] {
+        let answer = session
+            .uid_fetch(&uid.to_string(), items, None, Budget::Listing)
+            .await?;
+        for part in answer.messages {
+            message.header = message.header.or(part.header);
+            message.flags = message.flags.or(part.flags);
+            message.internal_date = message.internal_date.or(part.internal_date);
+            message.size = message.size.or(part.size);
+            message.gmail_id = message.gmail_id.or(part.gmail_id);
+            message.gmail_thread = message.gmail_thread.or(part.gmail_thread);
+            message.gmail_labels = message.gmail_labels.or(part.gmail_labels);
+        }
+    }
+    Ok(message)
 }
 
 /// An expunged canonical copy can have several aliases. Try each surviving copy

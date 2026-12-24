@@ -775,7 +775,10 @@ Item {
                         }
                         contentItem: RowLayout {
                             spacing: 8
-                            AccountMark { tone: listRow.modelData.tone; dotSize: 7 }
+                            AccountMark {
+                                tone: listRow.modelData.tone; dotSize: 7
+                                color: month.paletteData.eventColors(listRow.modelData.tone, listRow.modelData.shade, listRow.modelData.calendarKey).bar
+                            }
                             Label {
                                 id: time; Layout.preferredWidth: 60; style: Theme.text.caption; color: Theme.fgMuted
                                 text: listRow.modelData.allDay ? qsTr("All day")

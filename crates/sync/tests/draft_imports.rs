@@ -105,6 +105,24 @@ async fn a_discarded_import_trashes_the_other_clients_draft_once() {
     assert_eq!(fake.script().applied.len(), 1);
 }
 
+/// Undo brings a discarded import back in Hyperbox only: its server draft is on its way to the
+/// Trash by then, so removing the account would lose it.
+#[tokio::test(start_paused = true)]
+async fn an_import_that_undo_brought_back_is_only_on_this_computer() {
+    let t = setup(imap_account(), server()).await;
+    t.start();
+    run_for(1).await;
+    import(&t.engine, t.account).await;
+    let local_only = || t.engine.local_only_drafts(t.account);
+    assert_eq!(local_only().await.unwrap(), 0, "the server has it");
+    let undo = t.engine.discard_editor(KEY.into(), 2).await.unwrap();
+    t.engine
+        .save_editor(editor(t.account, 3), undo)
+        .await
+        .unwrap();
+    assert_eq!(local_only().await.unwrap(), 1);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_sent_import_trashes_the_other_clients_draft_after_the_send() {
     let fake = server();

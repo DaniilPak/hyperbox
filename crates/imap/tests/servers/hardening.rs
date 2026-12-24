@@ -546,6 +546,81 @@ async fn smtp_keeps_a_quoted_local_part_in_the_envelope() {
     assert_eq!(smtp.lock().delivered[0].to, ["\"a b\"@example.com"]);
 }
 
+/// Flags outside the grammar. The parser reads the FETCH line of the first without its flags, and
+/// cannot read the line of the second at all.
+const ODD_FLAGS: [&str; 2] = ["\"odd\"", "\"o)d\""];
+
+/// Without CONDSTORE, the FLAGS lines say which messages are left: one that could not be read
+/// removed its message from the store.
+#[tokio::test]
+async fn an_unreadable_flag_line_does_not_delete_its_message() {
+    for (capabilities, odd) in [PLAIN, CONDSTORE, QRESYNC]
+        .into_iter()
+        .flat_map(|c| ODD_FLAGS.map(|odd| (c, odd)))
+    {
+        let world = World::new(capabilities).await;
+        let (kept, gone) = {
+            let mut s = world.imap.lock();
+            let mut add = |id: &str| {
+                let mail = message(&format!("{id}@example.com"), id);
+                s.append("INBOX", &mail, DAY1, &[])
+            };
+            (add("a"), add("b"))
+        };
+        let source = world.source();
+        let (_, cursor) = sync_all(&source, None, 10).await;
+        {
+            let mut s = world.imap.lock();
+            s.set_flags("INBOX", kept, &[odd]);
+            s.expunge("INBOX", gone);
+        }
+        let (calls, _) = sync_all(&source, Some(cursor), 10).await;
+        assert_eq!(
+            calls.concat(),
+            [Change::Deleted {
+                remote_id: format!("INBOX/101:{gone}")
+            }],
+            "{capabilities:?} {odd}"
+        );
+    }
+}
+
+/// A new message whose line cannot be read counted as synced, and never showed.
+#[tokio::test]
+async fn a_new_message_with_an_unreadable_flag_still_shows() {
+    for (capabilities, odd) in [PLAIN, CONDSTORE, QRESYNC]
+        .into_iter()
+        .flat_map(|c| ODD_FLAGS.map(|odd| (c, odd)))
+    {
+        let world = World::new(capabilities).await;
+        let add = |id: &str, flags: &[&str]| {
+            let mail = message(&format!("{id}@example.com"), id);
+            world.imap.lock().append("INBOX", &mail, DAY1, flags);
+        };
+        let subjects = |calls: &[Vec<Change>]| {
+            let mut seen: Vec<_> = new_messages(&calls.concat())
+                .into_iter()
+                .map(subject)
+                .collect();
+            seen.sort();
+            seen
+        };
+        add("a", &[]);
+        add("b", &[odd]);
+        let source = world.source();
+        let (calls, cursor) = sync_all(&source, None, 10).await;
+        assert_eq!(
+            subjects(&calls),
+            ["a", "b"],
+            "first, {capabilities:?} {odd}"
+        );
+        add("c", &[odd]);
+        add("d", &[]);
+        let (calls, _) = sync_all(&source, Some(cursor), 10).await;
+        assert_eq!(subjects(&calls), ["c", "d"], "next, {capabilities:?} {odd}");
+    }
+}
+
 /// The worst interrupted move: the copy is made, then the connection is cut before the old
 /// copy is removed. No mail is lost, the retry finishes the move, and a sync with the cursor
 /// from before the move still sees one Message.

@@ -1,10 +1,12 @@
-use hyperbox_core::contract::source::{MailSubmission, SentCopy};
-use hyperbox_core::contract::{Blocked, Error};
-use hyperbox_imap::{Credentials, Sasl, SmtpSubmission};
+use std::sync::Arc;
 
-use hyperbox_conformance::imap::{PASSWORD, TOKEN};
+use hyperbox_core::contract::source::{MailSource, MailSubmission, SentCopy};
+use hyperbox_core::contract::{Blocked, Error};
+use hyperbox_imap::{Credentials, ImapSource, Sasl, SmtpSubmission};
+
+use hyperbox_conformance::imap::{FakeImap, PASSWORD, TOKEN};
 use hyperbox_conformance::servers::{
-    Mode, Tokens, bearer, closed_port, password, settings, submission, token,
+    Mode, Tokens, bearer, closed_port, password, settings, source, submission, token,
 };
 use hyperbox_conformance::smtp::FakeSmtp;
 use hyperbox_conformance::tls::{Tls, localhost};
@@ -311,4 +313,70 @@ async fn a_server_that_keeps_the_sent_copy_says_so() {
         .unwrap();
     assert_eq!(sent, SentCopy::ServerKept(None));
     assert_eq!(smtp.lock().delivered.len(), 1);
+}
+
+/// The mail and the sending of one account, whose SMTP server refuses every sign-in.
+async fn refused_sending(
+    credentials: Credentials,
+) -> (FakeImap, FakeSmtp, Arc<ImapSource>, SmtpSubmission) {
+    let tls = localhost();
+    let imap = FakeImap::start(Mode::Tls, &tls, &[]).await;
+    let smtp = FakeSmtp::start(Mode::Tls, &tls).await;
+    smtp.lock().refuse_sign_in = true;
+    let settings = settings((imap.address, Mode::Tls), (smtp.address, Mode::Tls));
+    let mail = Arc::new(source(settings.clone(), credentials.clone(), &tls));
+    let sending = submission(&settings, credentials, &tls).with_mail(mail.clone());
+    (imap, smtp, mail, sending)
+}
+
+/// The mail server takes the sign-in that the SMTP server refuses: the message fails, and the
+/// account goes on.
+#[tokio::test]
+async fn a_sign_in_refused_for_sending_alone_is_rejected() {
+    for credentials in [password(PASSWORD), token(TOKEN)] {
+        let (imap, smtp, _mail, sending) = refused_sending(credentials).await;
+        let result = sending.send(RAW.as_bytes(), None).await;
+        let Err(Error::Rejected(message)) = result else {
+            panic!("{result:?}");
+        };
+        assert!(
+            message.contains("the sign-in for sending (SMTP AUTH: 535"),
+            "{message}"
+        );
+        assert_eq!(imap.lock().connections, 1);
+        assert!(smtp.lock().delivered.is_empty());
+
+        // The server takes it later: the message leaves, and the mail server is not asked.
+        smtp.lock().refuse_sign_in = false;
+        sending.send(RAW.as_bytes(), None).await.unwrap();
+        assert_eq!(imap.lock().connections, 1);
+        assert_eq!(smtp.lock().delivered.len(), 1);
+    }
+}
+
+/// The password changed, and the mail connection from before is still open: both servers refuse a
+/// new sign-in, so the message waits for the new password.
+#[tokio::test]
+async fn an_open_mail_connection_does_not_prove_the_sign_in() {
+    let (imap, _smtp, mail, sending) = refused_sending(password(PASSWORD)).await;
+    mail.connect().await.unwrap();
+    let refused = "NO [AUTHENTICATIONFAILED] authentication failed";
+    imap.lock().fail_next("AUTHENTICATE", refused);
+    imap.lock().fail_next("LOGIN", refused);
+    let result = sending.send(RAW.as_bytes(), None).await;
+    assert!(matches!(result, Err(Error::Auth(_))), "{result:?}");
+    mail.connect().await.unwrap();
+    assert_eq!(imap.lock().connections, 2);
+}
+
+/// A mail server that cannot answer proves nothing.
+#[tokio::test]
+async fn an_unreachable_mail_server_does_not_prove_the_sign_in() {
+    let (tls, smtp) = smtp(Mode::Tls).await;
+    smtp.lock().refuse_sign_in = true;
+    let settings = settings((closed_port(), Mode::Tls), (smtp.address, Mode::Tls));
+    let mail = Arc::new(source(settings.clone(), password(PASSWORD), &tls));
+    let sending = submission(&settings, password(PASSWORD), &tls).with_mail(mail);
+    let result = sending.send(RAW.as_bytes(), None).await;
+    assert!(matches!(result, Err(Error::Auth(_))), "{result:?}");
 }

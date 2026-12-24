@@ -195,12 +195,26 @@ Item {
     function discardDraftMessage(m) {
         const saved = savedDraft(m.draft_key)
         if (saved) {
-            awaiting = { draftId: saved.id, kind: saved.kind, discard: true }
-            resumeDraft(saved.id)
-        } else {
-            awaiting = { serverMessage: m.id, discard: true }
+            discardSaved(saved.id)
+        } else if (!discarding.includes(String(m.id))) {
+            // Once: the answer to a second press would open the discarded draft again.
+            discarding = discarding.concat([String(m.id)])
             Composer.openServerDraft(m.id)
         }
+    }
+    // The drafts asked for only to be discarded: a draft's id, or a server draft's message id, as
+    // Composer answers it (`asked`). Another draft or a new message can open before they come.
+    property var discarding: []
+    function discardSaved(id) {
+        if (discarding.includes(id)) return
+        if (!windowOf(id)) discarding = discarding.concat([id])
+        resumeDraft(id)
+    }
+    // Whether `asked` came to be discarded; it is not expected any more.
+    function takeDiscarding(asked) {
+        if (!discarding.includes(asked)) return false
+        discarding = discarding.filter(x => x !== asked)
+        return true
     }
     function openLine() {
         if (closedReply && inThread(closedReply.message)) show(closedReply)
@@ -212,8 +226,7 @@ Item {
             closedReply = null
             discard(state)
         } else if (storedReply) {
-            awaiting = { draftId: storedReply.id, kind: storedReply.kind, discard: true }
-            resumeDraft(storedReply.id)
+            discardSaved(storedReply.id)
         }
     }
     readonly property bool inlineEditing: replying && (replyEditor.editor.activeFocus
@@ -391,6 +404,8 @@ Item {
     }
     // The composition that waits for `started`.
     property var awaiting: null
+    // Whether the draft that `asked` names (Composer.draftOpened) is the one that `awaiting` waits for.
+    function awaits(asked) { return !!awaiting && asked === String(awaiting.serverMessage ?? awaiting.draftId) }
     property int nextKey: 1
     // A toast's "slot": the flow for the app's toast, or a compose window for its own. Each has
     // these properties.
@@ -914,6 +929,13 @@ Item {
             .concat((state.inlineFiles ?? []).filter(f => !f.original).map(f => f.fileId))
         return ids.reduce((n, id) => Math.max(n, Number(String(id).slice(7)) + 1), state.nextFilePos ?? 0)
     }
+    // The first free position for the images of an original, apart from the files above. A reply
+    // that moved never uses a position again: the draft's store may still hold the image of the
+    // message it left there, and would send that one.
+    function nextOriginalPosition(state) {
+        return (state.inlineFiles ?? []).filter(f => f.original)
+            .reduce((n, f) => Math.max(n, Number(String(f.fileId).slice(7)) + 1), state.nextOriginalPos ?? 1000000)
+    }
     // The images of `state` into `editor`: from their file, else from the draft's store.
     function showInline(editor, state) {
         for (const f of state.inlineFiles ?? []) {
@@ -1216,7 +1238,7 @@ Item {
             subject: state.kind === "forward" ? s.forwardSubject : s.replySubject,
             recipients: automatic.concat(manual), inBcc: s.inBcc,
             // The new Message's files follow with `originalFiles`.
-            originalFiles: undefined, inlineFiles: [],
+            originalFiles: undefined, inlineFiles: [], nextOriginalPos: nextOriginalPosition(state),
             attachments: (state.attachments ?? []).filter(f => !f.forwarded)
         })
     }
@@ -1233,9 +1255,13 @@ Item {
                     icon: "reply", action: qsTr("Undo"), kbd: Keymap.hint("app.undo"), undo: true }, () => {
             if (replyState?.draftId !== from.draftId || !inThread(from.message)) return
             const now = replyFields(false)
+            // The original's files go back with its message; the files added since then stay.
+            const files = (from.attachments ?? []).filter(f => f.forwarded).concat((now.attachments ?? []).filter(f => !f.forwarded))
+            const images = (from.inlineFiles ?? []).filter(f => f.original).concat((now.inlineFiles ?? []).filter(f => !f.original))
             moveReply(Object.assign({}, now, {
                 message: from.message, kind: from.kind, recipients: from.recipients, editedEmails: from.editedEmails,
-                replies: from.replies, subjects: from.subjects, subject: from.subject, account: from.account
+                replies: from.replies, subjects: from.subjects, subject: from.subject, account: from.account,
+                originalFiles: from.originalFiles, attachments: files, inlineFiles: images, nextOriginalPos: nextOriginalPosition(now)
             }), now)
         })
     }
@@ -2056,22 +2082,23 @@ Item {
     Connections {
         target: Composer
 
-        function onDraftOpened(json) {
+        function onDraftOpened(json, asked) {
             let state = JSON.parse(json)
-            // A server draft's card, or a saved draft's line or card.
-            const asked = flow.awaiting?.serverMessage !== undefined || flow.awaiting?.draftId === state.draftId ? flow.awaiting : null
-            if (asked) {
-                flow.awaiting = null
-                if (asked.kind) state = flow.withReplyMode(state, asked.kind)
-                if (asked.discard) {
-                    flow.discard(state)
-                    return
-                }
+            // Discard on a draft's card or line.
+            if (flow.takeDiscarding(asked)) {
+                flow.discard(state)
+                return
             }
-            flow.openSaved(state, asked?.inWindow === true)
+            // A server draft's card, or a saved draft's line or card.
+            const wanted = flow.awaits(asked) ? flow.awaiting : null
+            if (wanted) {
+                flow.awaiting = null
+                if (wanted.kind) state = flow.withReplyMode(state, wanted.kind)
+            }
+            flow.openSaved(state, wanted?.inWindow === true)
         }
-        function onDraftOpenFailed(text) {
-            if (flow.awaiting?.serverMessage !== undefined || flow.awaiting?.discard || flow.awaiting?.inWindow) flow.awaiting = null
+        function onDraftOpenFailed(text, asked) {
+            if (!flow.takeDiscarding(asked) && flow.awaits(asked)) flow.awaiting = null
             flow.notify(text)
         }
         // A stored image of a composition, as a file the editor shows (showInline).
@@ -2159,13 +2186,14 @@ Item {
         // with the quoted HTML and have no chip; a forward gets the others as chips.
         function onOriginalFiles(message, json, error) {
             const files = JSON.parse(json)
-            const inlineFiles = files.filter(f => f.contentId).map((f, i) =>
-                Object.assign({}, f, {fileId: "stored:" + (1000000 + i), original: true}))
             for (const host of flow.hosts()) {
                 const state = flow.stateOf(host)
                 if (!state || state.kind === "new" || state.message !== message || state.originalFiles) continue
                 if (error) flow.notify(error, flow.slotOf(host))
                 if (!files.length) continue
+                const first = flow.nextOriginalPosition(state)
+                const inlineFiles = files.filter(f => f.contentId).map((f, i) =>
+                    Object.assign({}, f, {fileId: "stored:" + (first + i), original: true}))
                 // The pasted images stay; the original's own come with its files.
                 const pasted = (state.inlineFiles ?? []).filter(f => !f.original)
                 const next = flow.withForwardedFiles(Object.assign({}, state, {originalFiles: files, inlineFiles: pasted.concat(inlineFiles)}))

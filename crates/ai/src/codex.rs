@@ -136,6 +136,9 @@ pub(crate) fn args(task: &Task, schema_file: &std::ffi::OsStr) -> Vec<OsString> 
     };
     config(r#"approval_policy="never""#.into());
     config("mcp_servers={}".into());
+    // No AGENTS.md from a folder above. The one in CODEX_HOME still loads: Codex has no switch
+    // for it, and a CODEX_HOME of Hyperbox's own would lose the sign-in.
+    config("project_doc_max_bytes=0".into());
     if task.workspace.is_some() {
         config("sandbox_workspace_write.network_access=true".into());
         config(r#"web_search="live""#.into());
@@ -438,6 +441,7 @@ mod tests {
         }
         let sandbox = args.iter().position(|a| a == "--sandbox").unwrap();
         assert_eq!(args[sandbox + 1], "read-only");
+        assert!(args.iter().any(|a| a == "project_doc_max_bytes=0"));
         assert!(
             args.iter()
                 .any(|a| a == r#"developer_instructions="Say \"hi\"\nnow""#)
@@ -463,6 +467,7 @@ mod tests {
             .collect();
         let sandbox = args.iter().position(|a| a == "--sandbox").unwrap();
         assert_eq!(args[sandbox + 1], "workspace-write");
+        assert!(args.iter().any(|a| a == "project_doc_max_bytes=0"));
         assert!(
             args.iter()
                 .any(|a| a == "sandbox_workspace_write.network_access=true")

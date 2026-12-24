@@ -339,7 +339,13 @@ Item {
             { what: "Remove account opens the dialog", until: () => test.settings.removeDialog.opened,
               then: () => {
                   const name = JSON.parse(MailService.accountsJson)[0].name
-                  check(test.settings.removeDialog.title === "Remove " + name + "?", "the dialog names the account, got " + test.settings.removeDialog.title)
+                  const dialog = test.settings.removeDialog
+                  check(dialog.title === "Remove " + name + "?", "the dialog names the account, got " + dialog.title)
+                  // The counts of an account with mail that is only on this computer.
+                  const id = JSON.parse(MailService.accountsJson)[0].id
+                  MailService.unsentCounted(id, 1, 2)
+                  check(dialog.details.join("|") === "1 unsent message in the Outbox will be deleted.|2 drafts that are only on this computer will be deleted.",
+                        "the dialog says what is lost, got " + dialog.details.join("|"))
                   test.click(test.find(test.settings.removeDialog.contentItem, "Cancel"))
               } },
             { what: "Cancel closes the dialog", until: () => test.settings && !test.settings.removeDialog.visible,

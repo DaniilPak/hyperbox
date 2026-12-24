@@ -156,6 +156,8 @@ pub(crate) struct Fetched {
 pub(crate) struct FetchAnswer {
     pub(crate) messages: Vec<Fetched>,
     pub(crate) vanished: Vec<u32>,
+    /// A line of the answer could not be read: a UID that is not here can still exist.
+    pub(crate) incomplete: bool,
 }
 
 pub(crate) struct Session {
@@ -168,6 +170,8 @@ pub(crate) struct Session {
     /// The mailbox of the last successful SELECT or EXAMINE. STATUS is not used on it
     /// (RFC 3501 §6.3.10).
     selected: Option<String>,
+    /// The last command got a FETCH or VANISHED line that could not be read.
+    unreadable: bool,
     pub(crate) last_used: Instant,
     /// When the pool last handed it out, on the wall clock (seconds) and the monotonic one:
     /// a suspend stops only the monotonic clock (`ImapSource::went_quiet`).
@@ -241,6 +245,7 @@ impl Session {
             gmail_folders: None,
             qresync: false,
             selected: None,
+            unreadable: false,
             last_used: Instant::now(),
             handed_out: None,
             limits,
@@ -273,6 +278,7 @@ impl Session {
                 use_gmail: false,
                 gmail_folders: None,
                 selected: None,
+                unreadable: false,
                 last_used,
                 handed_out,
                 limits,
@@ -373,7 +379,12 @@ impl Session {
         Ok(())
     }
 
-    async fn sign_in(&mut self, server: &Server, user: &str, secret: Secret) -> Result<()> {
+    pub(crate) async fn sign_in(
+        &mut self,
+        server: &Server,
+        user: &str,
+        secret: Secret,
+    ) -> Result<()> {
         match secret {
             Secret::Token(token, sasl) => {
                 let (mechanism, response) = sasl.initial_response(user, server, &token);
@@ -679,6 +690,24 @@ impl Session {
                 }
                 _ => {}
             }
+        }
+        answer.incomplete = self.unreadable;
+        Ok(answer)
+    }
+
+    /// [`Self::uid_fetch`] of a listing in which every message of `set` counts: one whose line
+    /// could not be read is in the answer too, with only its UID.
+    pub(crate) async fn uid_list(&mut self, set: &str, items: &str) -> Result<FetchAnswer> {
+        let mut answer = self.uid_fetch(set, items, None, Budget::Listing).await?;
+        if answer.incomplete {
+            let read: BTreeSet<u32> = answer.messages.iter().map(|f| f.uid).collect();
+            let present = self.uid_present(set).await?;
+            answer
+                .messages
+                .extend(present.difference(&read).map(|&uid| Fetched {
+                    uid,
+                    ..Fetched::default()
+                }));
         }
         Ok(answer)
     }
@@ -998,6 +1027,7 @@ impl Session {
     ) -> Result<Vec<Response<'static>>> {
         let tag = self.tag();
         let (name, sign_in) = (command.name, command.sign_in);
+        self.unreadable = false;
         self.conn.set_budget(command.budget as usize);
         let pass = self.limits.admit(self.lane).await;
         self.send(&tag, command).await?;
@@ -1051,9 +1081,14 @@ impl Session {
                 }
                 Ok((_, response)) if keep(&response) => answer.push(response.into_owned()),
                 Ok(_) => {}
-                // Some servers send untagged lines that `imap-proto` does not know; they are
-                // not needed.
-                Err(_) if line.starts_with(b"* ") => {}
+                // Some servers send untagged lines that `imap-proto` does not know. The caller
+                // must hear of one that names messages: a missing line reads as missing mail.
+                Err(_) if line.starts_with(b"* ") => {
+                    if names_messages(&line) {
+                        log::warn!("{name}: a line of the IMAP server could not be read");
+                        self.unreadable = true;
+                    }
+                }
                 Err(_) => return Err(unexpected(&line)),
             }
         }
@@ -1112,6 +1147,18 @@ impl Session {
         let tag = format!("h{}", self.next_tag);
         self.next_tag += 1;
         tag
+    }
+}
+
+/// True for a `* <number> FETCH` or `* VANISHED` line.
+fn names_messages(line: &[u8]) -> bool {
+    let mut words = line[2..].split(u8::is_ascii_whitespace);
+    match words.next() {
+        Some(word) if word.eq_ignore_ascii_case(b"VANISHED") => true,
+        Some(word) if word.iter().all(u8::is_ascii_digit) => words
+            .next()
+            .is_some_and(|kind| kind.eq_ignore_ascii_case(b"FETCH")),
+        _ => false,
     }
 }
 
