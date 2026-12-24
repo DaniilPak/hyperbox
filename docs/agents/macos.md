@@ -19,6 +19,7 @@
 - QML tests on the Mac need `HYPERBOX_CAPTURE_PLATFORM=cocoa` (the offscreen platform has no OpenGL there).
 - Never send a system key to the Mac in a test (Command Shift Q, Command Tab, Command Space, the screenshot keys): a test Command Shift Q logged the owner out. The keymap refuses these keys (`crates/keymap/src/system.rs`).
 - Never drive the owner's pointer or use System Events (it asks for Accessibility).
+- The system save and open panels run in another process: code in the app cannot press their buttons. Use a click over VNC, with the owner's permission.
 - `macvnc.py` key names are `esc`, not `escape`: a wrong name wedges the session; only `pkill -f macvnc.py` and a new `start` recover it.
 
 ## Icons and the disk image
