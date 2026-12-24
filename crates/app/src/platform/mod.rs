@@ -11,6 +11,12 @@ use crate::tray::{NoTray, TrayBackend};
 pub mod folder;
 #[cfg(target_os = "linux")]
 pub mod linux;
+// The AppImage launcher integration is plain Unix file and process code (except the D-Bus call),
+// so non-Linux Unix test builds run its unit suite too.
+#[cfg(all(test, unix, not(target_os = "linux")))]
+#[allow(dead_code)]
+#[path = "linux/appimage.rs"]
+mod appimage_unix_tests;
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
