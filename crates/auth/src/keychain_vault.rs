@@ -1,25 +1,30 @@
-//! The vault of the macOS Keychain (`keychain.rs`): all secrets of one profile live in one generic
+//! The vault of the macOS Keychain (`keychain.rs`): all secrets of one app ID live in one generic
 //! password item (`service` = [`hyperbox_core::profile::APP_ID`], `account` = `secrets`), so an
 //! update to an unsigned or ad-hoc-signed app asks the person for Keychain access at most once
 //! instead of once per account.
 //!
-//! Existing per-secret items from older builds (`account` = `<account id>/<kind>`) are read on
-//! demand, saved into the single consolidated item first, and removed only after that write
-//! succeeds. Every [`KeychainStore`] call runs off the async runtime's threads.
+//! The default profile home (`~/.hyperbox` or `~/.hyperbox-<profile>`) keeps plain
+//! `<account id>/<kind>` entries in the JSON map and migrates pre-consolidation per-secret
+//! Keychain items (`account` = `<account id>/<kind>`). Any other `HYPERBOX_HOME` prefixes its
+//! entries with `<sha256(home)>/` (canonicalized) so separate copies never collide with the
+//! default home or with each other, and never read or delete the default home's secrets. Every
+//! [`KeychainStore`] call runs off the async runtime's threads.
 //!
 //! No Security framework calls here, so the tests run on every Unix (the lock file has Unix
 //! permissions).
 
 use std::collections::{BTreeMap, HashSet};
+use std::fmt::Write as _;
 use std::fs::{DirBuilder, File, OpenOptions};
 use std::io::ErrorKind;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use hyperbox_core::contract::model::AccountId;
 use hyperbox_core::contract::{BoxFuture, Error, Result};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::secrets::{SecretKind, Secrets};
@@ -33,10 +38,118 @@ const VAULT_ACCOUNT: &str = "secrets";
 /// Schema version of the consolidated Keychain payload.
 const VAULT_VERSION: u32 = 1;
 
-/// The key of one secret inside the consolidated vault, and the legacy item's account name.
-/// Never change it: stored secrets use it.
+/// The plain key used by the default profile home and pre-consolidation per-secret Keychain items.
 fn account_name(account: AccountId, kind: SecretKind) -> String {
     format!("{}/{}", account.0, kind.name())
+}
+
+/// The default home folder of this build when `HYPERBOX_HOME` is unset, matching
+/// [`hyperbox_core::profile::home`].
+fn default_home_in(user_home: Option<PathBuf>, temp_dir: PathBuf) -> PathBuf {
+    user_home
+        .filter(|h| h.is_absolute())
+        .unwrap_or(temp_dir)
+        .join(format!(".{}", hyperbox_core::profile::SLUG))
+}
+
+fn normalize_lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(prefix) => out.push(prefix.as_os_str()),
+            Component::RootDir => out.push(Component::RootDir.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::Normal(part) => out.push(part),
+        }
+    }
+    out
+}
+
+/// Resolves symlinks and normalizes path separators even when the leaf profile folder has not been
+/// created yet, so a folder's scope stays identical before and after creation.
+fn canonicalize_home(path: &Path) -> PathBuf {
+    if let Ok(canon) = std::fs::canonicalize(path) {
+        return canon;
+    }
+    let cleaned = normalize_lexical(path);
+    let mut current = cleaned.as_path();
+    let mut tail = Vec::new();
+    while let Some(name) = current.file_name() {
+        if let Ok(canon) = std::fs::canonicalize(current) {
+            let mut out = canon;
+            for part in tail.into_iter().rev() {
+                out.push(part);
+            }
+            return out;
+        }
+        tail.push(name.to_os_string());
+        let Some(parent) = current.parent() else {
+            break;
+        };
+        current = parent;
+    }
+    if let Ok(mut out) = std::fs::canonicalize(current) {
+        for part in tail.into_iter().rev() {
+            out.push(part);
+        }
+        return out;
+    }
+    cleaned
+}
+
+fn scope_id_for_canonical(canonical_home: &Path) -> String {
+    let digest = Sha256::digest(canonical_home.as_os_str().as_encoded_bytes());
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ProfileScope {
+    /// The default profile home (`~/.hyperbox` or `~/.hyperbox-<profile>`): keeps plain
+    /// `<account id>/<kind>` keys in the consolidated vault and migrates pre-consolidation
+    /// per-secret Keychain items.
+    Default,
+    /// Any other `HYPERBOX_HOME`: prefixes entries with `<sha256(canonical_home)>/` and never
+    /// reads, overwrites, or deletes the default home's plain keys or legacy per-secret items.
+    Scoped(String),
+}
+
+impl ProfileScope {
+    fn new(home: &Path, default_home: &Path) -> Self {
+        let canonical_home = canonicalize_home(home);
+        let canonical_default = canonicalize_home(default_home);
+        if canonical_home == canonical_default {
+            Self::Default
+        } else {
+            Self::Scoped(scope_id_for_canonical(&canonical_home))
+        }
+    }
+
+    // Called only by `keychain.rs` on macOS; this module also builds for Unix tests on Linux.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) fn current() -> Self {
+        let home = hyperbox_core::profile::home();
+        let default_home = default_home_in(std::env::home_dir(), std::env::temp_dir());
+        Self::new(&home, &default_home)
+    }
+
+    fn is_default(&self) -> bool {
+        matches!(self, Self::Default)
+    }
+
+    fn entry_key(&self, account: AccountId, kind: SecretKind) -> String {
+        let plain = account_name(account, kind);
+        match self {
+            Self::Default => plain,
+            Self::Scoped(id) => format!("{id}/{plain}"),
+        }
+    }
 }
 
 /// Lock file shared by every process that writes to this profile's Keychain service (`APP_ID`),
@@ -203,14 +316,22 @@ impl<S: KeychainStore> VaultState<S> {
         Ok(())
     }
 
-    fn store_secret(&mut self, key: String, secret: Zeroizing<String>) -> Result<()> {
+    fn store_secret(
+        &mut self,
+        scope: &ProfileScope,
+        account: AccountId,
+        kind: SecretKind,
+        secret: Zeroizing<String>,
+    ) -> Result<()> {
+        let key = scope.entry_key(account, kind);
         let _lock = self.store.lock()?;
         let fresh = self.read_fresh()?;
         self.write_and_verify(fresh, &key, &secret)?;
-        // Remove any stale legacy per-secret item now that the consolidated item holds the new
-        // secret and read-back verified it. Failure here is non-fatal because reads always prefer
-        // the consolidated item.
-        if !self.absent_legacy.contains(&key) {
+
+        // For the default profile, remove any stale legacy per-secret item now that the
+        // consolidated item holds the new secret and read-back verified it. Failure here is
+        // non-fatal because reads always prefer the consolidated item.
+        if scope.is_default() && !self.absent_legacy.contains(&key) {
             match self.store.delete(&key) {
                 Ok(()) => {
                     self.absent_legacy.insert(key);
@@ -223,11 +344,17 @@ impl<S: KeychainStore> VaultState<S> {
         Ok(())
     }
 
-    fn load_secret(&mut self, key: String, kind: SecretKind) -> Result<Option<String>> {
+    fn load_secret(
+        &mut self,
+        scope: &ProfileScope,
+        account: AccountId,
+        kind: SecretKind,
+    ) -> Result<Option<String>> {
+        let key = scope.entry_key(account, kind);
         if let Some(found) = self.ensure_loaded()?.entries.get(&key).cloned() {
             return Ok(Some(found));
         }
-        if self.absent_legacy.contains(&key) {
+        if !scope.is_default() || self.absent_legacy.contains(&key) {
             return Ok(None);
         }
         let Some(bytes) = self.store.get(&key)? else {
@@ -260,7 +387,13 @@ impl<S: KeychainStore> VaultState<S> {
         Ok(Some(value))
     }
 
-    fn delete_secret(&mut self, key: String) -> Result<()> {
+    fn delete_secret(
+        &mut self,
+        scope: &ProfileScope,
+        account: AccountId,
+        kind: SecretKind,
+    ) -> Result<()> {
+        let key = scope.entry_key(account, kind);
         let _lock = self.store.lock()?;
         let mut next = self.read_fresh()?;
         if let Some(mut old) = next.entries.remove(&key) {
@@ -268,9 +401,9 @@ impl<S: KeychainStore> VaultState<S> {
             self.persist_entries(&next.entries)?;
         }
         self.cache = Some(next);
-        // Always delete any unmigrated legacy item too, propagating real errors so a deleted
-        // secret cannot silently come back on the next load.
-        if !self.absent_legacy.contains(&key) {
+        // For the default profile, delete any unmigrated legacy per-secret item too, propagating
+        // real errors so a deleted secret cannot silently come back on the next load.
+        if scope.is_default() && !self.absent_legacy.contains(&key) {
             self.store.delete(&key)?;
             self.absent_legacy.insert(key);
         }
@@ -280,6 +413,7 @@ impl<S: KeychainStore> VaultState<S> {
 
 pub(crate) struct VaultKeychain<S: KeychainStore> {
     pub(crate) state: Arc<Mutex<VaultState<S>>>,
+    scope: ProfileScope,
 }
 
 impl<S: KeychainStore> VaultKeychain<S> {
@@ -291,13 +425,19 @@ impl<S: KeychainStore> VaultKeychain<S> {
         }))
     }
 
-    pub(crate) fn from_state(state: Arc<Mutex<VaultState<S>>>) -> Self {
-        Self { state }
+    pub(crate) fn from_state(state: Arc<Mutex<VaultState<S>>>, scope: ProfileScope) -> Self {
+        Self { state, scope }
     }
 
     #[cfg(test)]
     fn new(store: S) -> Self {
-        Self::from_state(Self::new_state(store))
+        let default_home = PathBuf::from("/Users/test/.hyperbox-test");
+        Self::with_scope(store, ProfileScope::new(&default_home, &default_home))
+    }
+
+    #[cfg(test)]
+    fn with_scope(store: S, scope: ProfileScope) -> Self {
+        Self::from_state(Self::new_state(store), scope)
     }
 
     async fn blocking<T: Send + 'static>(
@@ -321,25 +461,27 @@ impl<S: KeychainStore> Secrets for VaultKeychain<S> {
         secret: &'a str,
     ) -> BoxFuture<'a, Result<()>> {
         let state = Arc::clone(&self.state);
-        let key = account_name(account, kind);
+        let scope = self.scope.clone();
         let secret = Zeroizing::new(secret.to_owned());
         Box::pin(Self::blocking(state, move |vault| {
-            vault.store_secret(key, secret)
+            vault.store_secret(&scope, account, kind, secret)
         }))
     }
 
     fn load(&self, account: AccountId, kind: SecretKind) -> BoxFuture<'_, Result<Option<String>>> {
         let state = Arc::clone(&self.state);
-        let key = account_name(account, kind);
+        let scope = self.scope.clone();
         Box::pin(Self::blocking(state, move |vault| {
-            vault.load_secret(key, kind)
+            vault.load_secret(&scope, account, kind)
         }))
     }
 
     fn delete(&self, account: AccountId, kind: SecretKind) -> BoxFuture<'_, Result<()>> {
         let state = Arc::clone(&self.state);
-        let key = account_name(account, kind);
-        Box::pin(Self::blocking(state, move |vault| vault.delete_secret(key)))
+        let scope = self.scope.clone();
+        Box::pin(Self::blocking(state, move |vault| {
+            vault.delete_secret(&scope, account, kind)
+        }))
     }
 }
 
@@ -401,8 +543,23 @@ mod tests {
             self.inner.lock().unwrap().items.get(account).cloned()
         }
 
+        fn vault_entries(&self) -> BTreeMap<String, String> {
+            self.raw(VAULT_ACCOUNT)
+                .map(|bytes| {
+                    decode_vault(&bytes)
+                        .expect("valid vault JSON")
+                        .entries
+                        .clone()
+                })
+                .unwrap_or_default()
+        }
+
         fn gets(&self) -> usize {
             self.gets.load(Ordering::SeqCst)
+        }
+
+        fn sets(&self) -> usize {
+            self.sets.load(Ordering::SeqCst)
         }
 
         fn reset_counts(&self) {
@@ -911,8 +1068,10 @@ mod tests {
     async fn process_connections_share_one_cached_state() {
         let store = FakeStore::default();
         let shared = VaultKeychain::new_state(store.clone());
-        let a = VaultKeychain::from_state(Arc::clone(&shared));
-        let b = VaultKeychain::from_state(shared);
+        let default_home = PathBuf::from("/Users/test/.hyperbox-test");
+        let scope = ProfileScope::new(&default_home, &default_home);
+        let a = VaultKeychain::from_state(Arc::clone(&shared), scope.clone());
+        let b = VaultKeychain::from_state(shared, scope);
 
         a.store(AccountId(1), SecretKind::Password, "pw-1")
             .await
@@ -927,6 +1086,393 @@ mod tests {
             Some("pw-1")
         );
         assert_eq!(store.gets(), 0);
+    }
+
+    #[tokio::test]
+    async fn two_profiles_with_different_homes_isolate_same_account_ids() {
+        let store = FakeStore::default();
+        let dir = tempfile::tempdir().unwrap();
+        let default_home = dir.path().join("default-home");
+        let custom_a_home = dir.path().join("portable-a");
+        let custom_b_home = dir.path().join("portable-b");
+        let default_scope = ProfileScope::new(&default_home, &default_home);
+        let scope_a = ProfileScope::new(&custom_a_home, &default_home);
+        let scope_b = ProfileScope::new(&custom_b_home, &default_home);
+
+        let default_copy = VaultKeychain::with_scope(store.clone(), default_scope.clone());
+        let copy_a = VaultKeychain::with_scope(store.clone(), scope_a.clone());
+        let copy_b = VaultKeychain::with_scope(store.clone(), scope_b.clone());
+
+        default_copy
+            .store(AccountId(1), SecretKind::Password, "default-pw")
+            .await
+            .unwrap();
+        default_copy
+            .store(INSTALL_SECRETS, SecretKind::BookingKey, "default-booking")
+            .await
+            .unwrap();
+        copy_a
+            .store(AccountId(1), SecretKind::Password, "alice-pw")
+            .await
+            .unwrap();
+        copy_a
+            .store(INSTALL_SECRETS, SecretKind::BookingKey, "alice-booking")
+            .await
+            .unwrap();
+        copy_b
+            .store(AccountId(1), SecretKind::Password, "bob-pw")
+            .await
+            .unwrap();
+        copy_b
+            .store(INSTALL_SECRETS, SecretKind::BookingKey, "bob-booking")
+            .await
+            .unwrap();
+
+        // All copies share one consolidated Keychain item: the default home keeps plain keys,
+        // while each custom home gets its own hashed prefix.
+        assert_eq!(store.keys(), [VAULT_ACCOUNT]);
+        let entries = store.vault_entries();
+        assert_eq!(entries.len(), 6);
+        assert_eq!(
+            entries.get("1/password").map(String::as_str),
+            Some("default-pw")
+        );
+        assert_eq!(
+            entries.get("0/booking-api-key").map(String::as_str),
+            Some("default-booking")
+        );
+        assert_eq!(
+            entries
+                .get(&scope_a.entry_key(AccountId(1), SecretKind::Password))
+                .map(String::as_str),
+            Some("alice-pw")
+        );
+        assert_eq!(
+            entries
+                .get(&scope_b.entry_key(AccountId(1), SecretKind::Password))
+                .map(String::as_str),
+            Some("bob-pw")
+        );
+
+        // Cold restart of all three copies reads only each copy's own secrets.
+        let reopened_default = VaultKeychain::with_scope(store.clone(), default_scope.clone());
+        let reopened_a = VaultKeychain::with_scope(store.clone(), scope_a.clone());
+        let reopened_b = VaultKeychain::with_scope(store.clone(), scope_b.clone());
+        assert_eq!(
+            reopened_default
+                .load(AccountId(1), SecretKind::Password)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("default-pw")
+        );
+        assert_eq!(
+            reopened_a
+                .load(AccountId(1), SecretKind::Password)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("alice-pw")
+        );
+        assert_eq!(
+            reopened_a
+                .load(INSTALL_SECRETS, SecretKind::BookingKey)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("alice-booking")
+        );
+        assert_eq!(
+            reopened_b
+                .load(AccountId(1), SecretKind::Password)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("bob-pw")
+        );
+        assert_eq!(
+            reopened_b
+                .load(INSTALL_SECRETS, SecretKind::BookingKey)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("bob-booking")
+        );
+
+        // Deleting all of copy B's secrets leaves default and copy A intact.
+        reopened_b
+            .delete(AccountId(1), SecretKind::Password)
+            .await
+            .unwrap();
+        reopened_b
+            .delete(INSTALL_SECRETS, SecretKind::BookingKey)
+            .await
+            .unwrap();
+        assert_eq!(store.keys(), [VAULT_ACCOUNT]);
+        assert_eq!(store.vault_entries().len(), 4);
+
+        let verify_default = VaultKeychain::with_scope(store.clone(), default_scope);
+        let verify_a = VaultKeychain::with_scope(store.clone(), scope_a);
+        assert_eq!(
+            verify_default
+                .load(AccountId(1), SecretKind::Password)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("default-pw")
+        );
+        assert_eq!(
+            verify_a
+                .load(AccountId(1), SecretKind::Password)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("alice-pw")
+        );
+
+        // Removing the remaining secrets removes the empty consolidated item.
+        verify_a
+            .delete(AccountId(1), SecretKind::Password)
+            .await
+            .unwrap();
+        verify_a
+            .delete(INSTALL_SECRETS, SecretKind::BookingKey)
+            .await
+            .unwrap();
+        verify_default
+            .delete(AccountId(1), SecretKind::Password)
+            .await
+            .unwrap();
+        verify_default
+            .delete(INSTALL_SECRETS, SecretKind::BookingKey)
+            .await
+            .unwrap();
+        assert!(store.keys().is_empty());
+    }
+
+    #[tokio::test]
+    async fn default_home_keeps_plain_keys_across_renamed_home_and_downgrade() {
+        let store = FakeStore::default();
+        let dir = tempfile::tempdir().unwrap();
+        let old_default = dir.path().join("alice/.hyperbox");
+        let renamed_default = dir.path().join("bob/.hyperbox");
+
+        let before_rename =
+            VaultKeychain::with_scope(store.clone(), ProfileScope::new(&old_default, &old_default));
+        before_rename
+            .store(AccountId(1), SecretKind::Password, "pw-1")
+            .await
+            .unwrap();
+        assert_eq!(
+            store.vault_entries(),
+            BTreeMap::from([("1/password".to_owned(), "pw-1".to_owned())])
+        );
+
+        // After a renamed home folder or moving to a Mac with another username, the default home
+        // still finds its plain keys with zero migration or writes.
+        store.reset_counts();
+        let after_rename = VaultKeychain::with_scope(
+            store.clone(),
+            ProfileScope::new(&renamed_default, &renamed_default),
+        );
+        assert_eq!(
+            after_rename
+                .load(AccountId(1), SecretKind::Password)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("pw-1")
+        );
+        assert_eq!(store.gets(), 1);
+        assert_eq!(store.sets(), 0);
+
+        // An older version writing the plain key updates the same entry this version reads.
+        store.insert_raw(
+            VAULT_ACCOUNT,
+            &encode_vault(&BTreeMap::from([(
+                "1/password".to_owned(),
+                "pw-2-newer".into(),
+            )]))
+            .unwrap(),
+        );
+        let reopened = VaultKeychain::with_scope(
+            store.clone(),
+            ProfileScope::new(&renamed_default, &renamed_default),
+        );
+        assert_eq!(
+            reopened
+                .load(AccountId(1), SecretKind::Password)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("pw-2-newer")
+        );
+    }
+
+    #[tokio::test]
+    async fn custom_hyperbox_home_never_reads_or_deletes_default_plain_or_legacy_secrets() {
+        let store = FakeStore::default();
+        let dir = tempfile::tempdir().unwrap();
+        let default_home = dir.path().join("default");
+        let custom_home = dir.path().join("custom");
+        let default_scope = ProfileScope::new(&default_home, &default_home);
+        let custom_scope = ProfileScope::new(&custom_home, &default_home);
+
+        // Seed both a plain consolidated entry and a pre-consolidation per-secret item.
+        store.insert_raw(
+            VAULT_ACCOUNT,
+            &encode_vault(&BTreeMap::from([(
+                "1/password".to_owned(),
+                "default-plain".into(),
+            )]))
+            .unwrap(),
+        );
+        store.insert_raw("2/password", b"default-legacy");
+
+        // A copy with another HYPERBOX_HOME never reads or deletes the default home's secrets.
+        let custom = VaultKeychain::with_scope(store.clone(), custom_scope.clone());
+        assert_eq!(
+            custom
+                .load(AccountId(1), SecretKind::Password)
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            custom
+                .load(AccountId(2), SecretKind::Password)
+                .await
+                .unwrap(),
+            None
+        );
+        custom
+            .store(AccountId(1), SecretKind::Password, "custom-pw")
+            .await
+            .unwrap();
+        custom
+            .delete(AccountId(1), SecretKind::Password)
+            .await
+            .unwrap();
+        custom
+            .delete(AccountId(2), SecretKind::Password)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            store.vault_entries(),
+            BTreeMap::from([("1/password".to_owned(), "default-plain".into())])
+        );
+        assert_eq!(
+            store.raw("2/password").as_deref(),
+            Some(b"default-legacy".as_slice())
+        );
+
+        // Storing a secret in the custom profile leaves the default profile's plain key untouched,
+        // and the default profile still migrates its own legacy item under plain keys.
+        custom
+            .store(AccountId(1), SecretKind::Password, "custom-pw")
+            .await
+            .unwrap();
+        let default_kc = VaultKeychain::with_scope(store.clone(), default_scope);
+        assert_eq!(
+            default_kc
+                .load(AccountId(1), SecretKind::Password)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("default-plain")
+        );
+        assert_eq!(
+            default_kc
+                .load(AccountId(2), SecretKind::Password)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("default-legacy")
+        );
+        assert_eq!(store.raw("2/password"), None);
+        assert_eq!(
+            store.vault_entries(),
+            BTreeMap::from([
+                ("1/password".to_owned(), "default-plain".to_owned()),
+                ("2/password".to_owned(), "default-legacy".to_owned()),
+                (
+                    custom_scope.entry_key(AccountId(1), SecretKind::Password),
+                    "custom-pw".to_owned()
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn scope_canonicalizes_symlinks_trailing_slashes_and_nonexistent_homes() {
+        let dir = tempfile::tempdir().unwrap();
+        let default_home = dir.path().join("default");
+        let target = dir.path().join("profile-a");
+        let other = dir.path().join("profile-b");
+
+        // Scope computed before the folder exists matches the scope after creation.
+        let before_create = ProfileScope::new(&target, &default_home);
+        assert!(!before_create.is_default());
+        std::fs::create_dir(&target).unwrap();
+        let after_create = ProfileScope::new(&target, &default_home);
+        assert_eq!(before_create, after_create);
+
+        // Trailing slash, dot/dotdot segments, and symlinks all produce the same scope.
+        let with_slash = PathBuf::from(format!("{}/", target.display()));
+        let with_dots = dir
+            .path()
+            .join(".")
+            .join("tmp")
+            .join("..")
+            .join("profile-a");
+        let link = dir.path().join("link-a");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        assert_eq!(ProfileScope::new(&with_slash, &default_home), after_create);
+        assert_eq!(ProfileScope::new(&with_dots, &default_home), after_create);
+        assert_eq!(ProfileScope::new(&link, &default_home), after_create);
+
+        // A symlink or unnormalized path pointing to the default home stays Default.
+        std::fs::create_dir(&default_home).unwrap();
+        let default_link = dir.path().join("default-link");
+        std::os::unix::fs::symlink(&default_home, &default_link).unwrap();
+        assert_eq!(
+            ProfileScope::new(&default_link, &default_home),
+            ProfileScope::Default
+        );
+
+        // A distinct custom home gets a distinct 64-char lowercase SHA-256 hex scope ID.
+        let other_scope = ProfileScope::new(&other, &default_home);
+        assert_ne!(other_scope, after_create);
+        let ProfileScope::Scoped(id) = &other_scope else {
+            panic!("non-default home must be scoped");
+        };
+        assert_eq!(id.len(), 64);
+        assert!(
+            id.bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        );
+
+        // Default home helper matches profile::home's fallback rules.
+        let slug = hyperbox_core::profile::SLUG;
+        assert_eq!(
+            default_home_in(Some(PathBuf::from("/Users/alice")), PathBuf::from("/tmp")),
+            PathBuf::from(format!("/Users/alice/.{slug}"))
+        );
+        assert_eq!(
+            default_home_in(None, PathBuf::from("/tmp")),
+            PathBuf::from(format!("/tmp/.{slug}"))
+        );
+        // Plain vs scoped key formats never collide.
+        assert_eq!(
+            ProfileScope::Default.entry_key(AccountId(1), SecretKind::Password),
+            "1/password"
+        );
+        assert_eq!(
+            other_scope.entry_key(AccountId(1), SecretKind::Password),
+            format!("{id}/1/password")
+        );
     }
 
     #[test]

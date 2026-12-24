@@ -13,7 +13,8 @@ use security_framework::passwords::{
 use zeroize::Zeroizing;
 
 use crate::keychain_vault::{
-    KeychainStore, SERVICE, VaultKeychain, VaultState, acquire_file_lock, lock_path_in,
+    KeychainStore, ProfileScope, SERVICE, VaultKeychain, VaultState, acquire_file_lock,
+    lock_path_in,
 };
 use crate::secrets::{SecretKind, Secrets};
 
@@ -34,7 +35,7 @@ impl Keychain {
             .get_or_init(|| VaultKeychain::new_state(OsKeychain::new()))
             .clone();
         Ok(Self {
-            vault: VaultKeychain::from_state(state),
+            vault: VaultKeychain::from_state(state, ProfileScope::current()),
         })
     }
 
