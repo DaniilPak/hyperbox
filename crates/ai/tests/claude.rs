@@ -62,6 +62,26 @@ async fn success_streams_and_answers() {
 }
 
 #[tokio::test]
+async fn the_persons_memory_files_stay_out_with_and_without_tools() {
+    let fake = Fake::new();
+    let body = format!(
+        "{RECORD}printf '%s' \"$CLAUDE_CODE_DISABLE_CLAUDE_MDS\" > \"$FAKE_LOG/no-memory\"\n{}",
+        print(&[ANSWER])
+    );
+    fake.backend("claude", &body);
+    let folder = tempfile::tempdir().unwrap();
+    for workspace in [None, Some(folder.path().to_path_buf())] {
+        // The person's own setting does not turn them on again.
+        let env = fake.env().set_var("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "0");
+        let mut task = task();
+        task.workspace = workspace;
+        let all = events(driver(AiBackend::ClaudeCode, env).run(task)).await;
+        assert!(result(&all).is_ok(), "{:?}", result(&all));
+        assert_eq!(fake.read("no-memory"), "1");
+    }
+}
+
+#[tokio::test]
 async fn split_lines_are_joined() {
     let fake = Fake::new();
     fake.backend(

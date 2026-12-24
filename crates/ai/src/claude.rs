@@ -36,7 +36,12 @@ impl Driver for Claude {
     fn run(&self, task: Task) -> Run {
         let env = self.env.clone();
         Run::start(move |stop, events| async move {
-            let prepared = prepare(&env, AiBackend::ClaudeCode, &task)?;
+            let mut prepared = prepare(&env, AiBackend::ClaudeCode, &task)?;
+            // The person's CLAUDE.md files are notes for their coding agent: they are not sent and
+            // give no orders here. A variable, as a version that does not know it still runs.
+            prepared
+                .vars
+                .push(("CLAUDE_CODE_DISABLE_CLAUDE_MDS".into(), "1".into()));
             let deadline = Instant::now() + task.limits.total;
             progress(&events, Event::Started);
             let mut strict_mcp = true;
