@@ -927,6 +927,13 @@ Item {
             .concat((state.inlineFiles ?? []).filter(f => !f.original).map(f => f.fileId))
         return ids.reduce((n, id) => Math.max(n, Number(String(id).slice(7)) + 1), state.nextFilePos ?? 0)
     }
+    // The first free position for the images of an original, apart from the files above. A reply
+    // that moved never uses a position again: the draft's store may still hold the image of the
+    // message it left there, and would send that one.
+    function nextOriginalPosition(state) {
+        return (state.inlineFiles ?? []).filter(f => f.original)
+            .reduce((n, f) => Math.max(n, Number(String(f.fileId).slice(7)) + 1), state.nextOriginalPos ?? 1000000)
+    }
     // The images of `state` into `editor`: from their file, else from the draft's store.
     function showInline(editor, state) {
         for (const f of state.inlineFiles ?? []) {
@@ -1229,7 +1236,7 @@ Item {
             subject: state.kind === "forward" ? s.forwardSubject : s.replySubject,
             recipients: automatic.concat(manual), inBcc: s.inBcc,
             // The new Message's files follow with `originalFiles`.
-            originalFiles: undefined, inlineFiles: [],
+            originalFiles: undefined, inlineFiles: [], nextOriginalPos: nextOriginalPosition(state),
             attachments: (state.attachments ?? []).filter(f => !f.forwarded)
         })
     }
@@ -1246,9 +1253,13 @@ Item {
                     icon: "reply", action: qsTr("Undo"), kbd: Keymap.hint("app.undo"), undo: true }, () => {
             if (replyState?.draftId !== from.draftId || !inThread(from.message)) return
             const now = replyFields(false)
+            // The original's files go back with its message; the files added since then stay.
+            const files = (from.attachments ?? []).filter(f => f.forwarded).concat((now.attachments ?? []).filter(f => !f.forwarded))
+            const images = (from.inlineFiles ?? []).filter(f => f.original).concat((now.inlineFiles ?? []).filter(f => !f.original))
             moveReply(Object.assign({}, now, {
                 message: from.message, kind: from.kind, recipients: from.recipients, editedEmails: from.editedEmails,
-                replies: from.replies, subjects: from.subjects, subject: from.subject, account: from.account
+                replies: from.replies, subjects: from.subjects, subject: from.subject, account: from.account,
+                originalFiles: from.originalFiles, attachments: files, inlineFiles: images, nextOriginalPos: nextOriginalPosition(now)
             }), now)
         })
     }
@@ -2173,13 +2184,14 @@ Item {
         // with the quoted HTML and have no chip; a forward gets the others as chips.
         function onOriginalFiles(message, json, error) {
             const files = JSON.parse(json)
-            const inlineFiles = files.filter(f => f.contentId).map((f, i) =>
-                Object.assign({}, f, {fileId: "stored:" + (1000000 + i), original: true}))
             for (const host of flow.hosts()) {
                 const state = flow.stateOf(host)
                 if (!state || state.kind === "new" || state.message !== message || state.originalFiles) continue
                 if (error) flow.notify(error, flow.slotOf(host))
                 if (!files.length) continue
+                const first = flow.nextOriginalPosition(state)
+                const inlineFiles = files.filter(f => f.contentId).map((f, i) =>
+                    Object.assign({}, f, {fileId: "stored:" + (first + i), original: true}))
                 // The pasted images stay; the original's own come with its files.
                 const pasted = (state.inlineFiles ?? []).filter(f => !f.original)
                 const next = flow.withForwardedFiles(Object.assign({}, state, {originalFiles: files, inlineFiles: pasted.concat(inlineFiles)}))
