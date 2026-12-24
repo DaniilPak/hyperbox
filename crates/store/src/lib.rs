@@ -44,7 +44,7 @@ use hyperbox_core::contract::store::{
     Store,
 };
 use hyperbox_core::contract::{Error, Result};
-use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, TransactionBehavior, params};
 
 use codec::{Column, Json};
 
@@ -125,6 +125,9 @@ impl SqliteStore {
             )));
         }
         schema::migrate(&mut conn)?;
+        // Every transaction on this file writes, and two connections of the app do. A deferred
+        // one that has read cannot wait for the other writer: SQLite fails it at once.
+        conn.set_transaction_behavior(TransactionBehavior::Immediate);
         Ok(Self { conn })
     }
 
@@ -133,7 +136,7 @@ impl SqliteStore {
         &mut self,
         messages: impl IntoIterator<Item = (&'a MessageMeta, &'a MessageBody)>,
     ) -> Result<Vec<MessageId>> {
-        let tx = self.conn.savepoint().db()?;
+        let tx = self.conn.transaction().db()?;
         let mut keeps = HashMap::new();
         let mut ids = Vec::new();
         for (meta, body) in messages {
@@ -244,7 +247,7 @@ impl Store for SqliteStore {
     }
 
     fn add_account(&mut self, account: &Account) -> Result<AccountId> {
-        let tx = self.conn.savepoint().db()?;
+        let tx = self.conn.transaction().db()?;
         let id = tx
             .query_row(
                 "INSERT INTO accounts (address, name, tone, settings)
@@ -268,7 +271,7 @@ impl Store for SqliteStore {
     }
 
     fn remove_account(&mut self, id: AccountId) -> Result<()> {
-        let tx = self.conn.savepoint().db()?;
+        let tx = self.conn.transaction().db()?;
         require_account(&tx, id)?;
         tx.execute(
             "DELETE FROM message_fts WHERE rowid IN (SELECT id FROM messages WHERE account = ?)",
@@ -283,7 +286,7 @@ impl Store for SqliteStore {
     }
 
     fn update_accounts(&mut self, accounts: &[Account]) -> Result<()> {
-        let tx = self.conn.savepoint().db()?;
+        let tx = self.conn.transaction().db()?;
         for account in accounts {
             let changed = tx
                 .execute(
@@ -305,7 +308,7 @@ impl Store for SqliteStore {
     }
 
     fn set_folders(&mut self, account: AccountId, folders: &[RemoteFolder]) -> Result<Vec<Folder>> {
-        let tx = self.conn.savepoint().db()?;
+        let tx = self.conn.transaction().db()?;
         require_account(&tx, account)?;
         let mut saved = Vec::with_capacity(folders.len());
         {
@@ -382,7 +385,7 @@ impl Store for SqliteStore {
         attachments: &[AttachmentInfo],
         body: &MessageBody,
     ) -> Result<()> {
-        let tx = self.conn.savepoint().db()?;
+        let tx = self.conn.transaction().db()?;
         if !messages::set_body(&tx, account, remote_id, attachments, body)? {
             return Err(not_found(remote_id));
         }
@@ -474,7 +477,7 @@ impl Store for SqliteStore {
     }
 
     fn set_flags(&mut self, account: AccountId, remote_id: &str, flags: Flags) -> Result<()> {
-        let tx = self.conn.savepoint().db()?;
+        let tx = self.conn.transaction().db()?;
         // An Account on the Gmail API or Graph keeps a saved answered flag (`keeps_answered`).
         let thread = tx
             .query_row(
@@ -505,7 +508,7 @@ impl Store for SqliteStore {
         remote_id: &str,
         folders: &[FolderId],
     ) -> Result<()> {
-        let tx = self.conn.savepoint().db()?;
+        let tx = self.conn.transaction().db()?;
         let (id, _) =
             messages::find(&tx, account, remote_id)?.ok_or_else(|| not_found(remote_id))?;
         messages::set_folders(&tx, account, id, folders)?;
@@ -513,7 +516,7 @@ impl Store for SqliteStore {
     }
 
     fn delete_message(&mut self, account: AccountId, remote_id: &str) -> Result<()> {
-        let tx = self.conn.savepoint().db()?;
+        let tx = self.conn.transaction().db()?;
         let (id, thread) =
             messages::find(&tx, account, remote_id)?.ok_or_else(|| not_found(remote_id))?;
         messages::delete(&tx, id)?;
@@ -522,7 +525,7 @@ impl Store for SqliteStore {
     }
 
     fn rename_message(&mut self, account: AccountId, old: &str, new: &str) -> Result<()> {
-        let tx = self.conn.savepoint().db()?;
+        let tx = self.conn.transaction().db()?;
         let (id, thread) = messages::find(&tx, account, old)?.ok_or_else(|| not_found(old))?;
         if old == new {
             return Ok(());
@@ -585,7 +588,7 @@ impl Store for SqliteStore {
         query: &Query,
         page: &CachedSearch,
     ) -> Result<()> {
-        let tx = self.conn.savepoint().db()?;
+        let tx = self.conn.transaction().db()?;
         // Replacing gives refreshed pages a new rowid for timestamp ties. A slow older
         // response must not overwrite a newer result. Prefer the wider page when two
         // requests for the same query share a timestamp.
@@ -823,7 +826,7 @@ impl Store for SqliteStore {
     }
 
     fn evict_cached_files(&mut self, cap: u64, keep: (MessageId, &str)) -> Result<Vec<String>> {
-        let tx = self.conn.savepoint().db()?;
+        let tx = self.conn.transaction().db()?;
         let gone = files::evict(&tx, cap, keep)?;
         tx.commit().db()?;
         Ok(gone)

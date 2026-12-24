@@ -35,6 +35,34 @@ fn a_file_database_keeps_its_data() {
     assert_eq!(mode, "wal");
 }
 
+/// The app writes the file on two connections: the engine's and the calendar's. A write that
+/// starts with a read waits for the other connection too, and does not fail.
+#[test]
+fn a_write_waits_for_the_other_writer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mail.db");
+    let mut mail = SqliteStore::open(&path).unwrap();
+    let id = mail.add_account(&imap_account(1)).unwrap();
+    let second = mail.add_account(&imap_account(2)).unwrap();
+    let mut other = SqliteStore::open(&path).unwrap();
+    let folders = [folder("INBOX", "Inbox", Some(FolderRole::Inbox))];
+    std::thread::scope(|threads| {
+        threads.spawn(|| {
+            for n in 0..400 {
+                mail.set_folders(id, &folders)
+                    .unwrap_or_else(|e| panic!("mail write {n}: {e}"));
+            }
+        });
+        threads.spawn(|| {
+            for n in 0..400 {
+                other
+                    .set_folders(second, &folders)
+                    .unwrap_or_else(|e| panic!("other write {n}: {e}"));
+            }
+        });
+    });
+}
+
 /// The bytes this connection's page cache holds now.
 fn cache_used(store: &SqliteStore) -> i64 {
     let (mut now, mut high) = (0, 0);
