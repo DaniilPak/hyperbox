@@ -43,7 +43,6 @@ pub(super) fn upgrade(db: &Connection) -> Result<()> {
         )
         .db()?;
     for id in ids {
-        delete.execute([id]).db()?;
         let row = read
             .query_row([id], |r| {
                 Ok((
@@ -58,10 +57,20 @@ pub(super) fn upgrade(db: &Connection) -> Result<()> {
                     },
                 ))
             })
-            .optional()
-            .db()?;
+            .optional();
+        // A row that does not decode must not stop the app from opening: its entry stays as it was.
+        if let Err(
+            rusqlite::Error::FromSqlConversionFailure(..)
+            | rusqlite::Error::InvalidColumnType(..)
+            | rusqlite::Error::IntegralValueOutOfRange(..),
+        ) = row
+        {
+            log::warn!("left an unreadable message as it was in the search index upgrade");
+            continue;
+        }
+        delete.execute([id]).db()?;
         // An entry with no Message finds nothing: it only goes.
-        let Some((subject, from, to, cc, body)) = row else {
+        let Some((subject, from, to, cc, body)) = row.db()? else {
             continue;
         };
         let fold = |text: String| text.replace('ı', "i");

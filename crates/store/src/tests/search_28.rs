@@ -83,11 +83,21 @@ fn an_entry_with_no_message_does_not_stop_the_step() {
 }
 
 #[test]
+fn an_unreadable_message_does_not_stop_the_step() {
+    let mut conn = schema_27(&[("kapı", "Shop", "", ""), ("fırsatı", "Shop", "", "")]);
+    conn.execute("UPDATE messages SET sender = 'broken' WHERE id = 1", [])
+        .unwrap();
+    crate::schema::migrate_to(&mut conn, 28).unwrap();
+    assert_eq!(find(&conn, "fırsatı"), vec![2]);
+    // Its entry is still there: the words without the letter find it.
+    assert_eq!(find(&conn, "shop"), vec![1, 2]);
+}
+
+#[test]
 fn a_cut_step_keeps_schema_27_and_every_entry() {
     let mut conn = schema_27(&[("fırsatı", "Shop", "", ""), ("fırsatı", "Shop", "", "")]);
-    // The second Message cannot be read: the step stops after it indexed the first.
-    conn.execute("UPDATE messages SET sender = 'broken' WHERE id = 2", [])
-        .unwrap();
+    // The step stops when it saves its work.
+    conn.commit_hook(Some(|| true)).unwrap();
     assert!(crate::schema::migrate_to(&mut conn, 28).is_err());
     assert_eq!(crate::schema::version(&conn).unwrap(), 27);
     assert_eq!(find(&conn, "firsati"), Vec::<i64>::new());
