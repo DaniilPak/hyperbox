@@ -1,5 +1,7 @@
 //! Text for the search index: HTML to plain text, and FTS5 query strings.
 
+use std::borrow::Cow;
+
 use hyperbox_core::contract::model::{Address, MessageBody};
 
 /// The body text the index holds: the text part, else the HTML part as text.
@@ -165,6 +167,16 @@ fn reference(s: &str) -> Option<(char, usize)> {
     Some((c, end + 1))
 }
 
+/// `text` as the index and its queries hold it, where the tokenizer does not ignore case itself:
+/// it folds `I` to `i` but keeps the Turkish `ı`, the lowercase of the same letter.
+pub fn fold(text: &str) -> Cow<'_, str> {
+    if text.contains('ı') {
+        Cow::Owned(text.replace('ı', "i"))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
 /// An FTS5 query that matches `value` as a phrase, in one column or in all of them. `None` when
 /// `value` has no word to search for. Control characters (NUL ends a C string in FTS5) become
 /// spaces.
@@ -172,7 +184,7 @@ pub fn phrase(column: Option<&str>, value: &str) -> Option<String> {
     if !value.chars().any(char::is_alphanumeric) {
         return None;
     }
-    let value: String = value
+    let value: String = fold(value)
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
@@ -287,5 +299,6 @@ mod tests {
         );
         assert_eq!(phrase(None, "!!! --"), None);
         assert_eq!(phrase(None, "a\0b\tc"), Some("\"a b c\"".into()));
+        assert_eq!(phrase(None, "fırsatı"), Some("\"firsati\"".into()));
     }
 }

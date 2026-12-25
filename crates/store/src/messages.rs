@@ -223,10 +223,10 @@ fn save_body(
     .db()?
     .execute(params![
         id.0,
-        meta.subject,
-        text::people([&meta.from]),
-        text::people(meta.to.iter().chain(&meta.cc)),
-        text::body(body),
+        text::fold(&meta.subject),
+        text::fold(&text::people([&meta.from])),
+        text::fold(&text::people(meta.to.iter().chain(&meta.cc))),
+        text::fold(&text::body(body)),
     ])
     .db()?;
     Ok(())

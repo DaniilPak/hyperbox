@@ -714,3 +714,36 @@ fn the_scan_probes_messages_by_thread_also_with_an_account_clause() {
         );
     }
 }
+
+#[test]
+fn search_ignores_the_case_of_the_turkish_i() {
+    let mut f = fixture();
+    let mut lower = message(f.account, "lower");
+    lower.subject = "İndirim fırsatı".into();
+    lower.from = person("Işık Kaya", "isik@example.com");
+    lower.to = vec![person("Yıldız", "yildiz@example.com")];
+    f.add_with(&lower, "Faturanız hazır.");
+    let mut upper = message(f.account, "upper");
+    upper.subject = "İNDİRİM FIRSATI".into();
+    upper.from = person("IŞIK KAYA", "isik@example.com");
+    upper.to = vec![person("YILDIZ", "yildiz@example.com")];
+    f.add_with(&upper, "FATURANIZ HAZIR.");
+
+    let count = |input: &str| f.rows(&query::parse(input).unwrap()).len();
+    for input in [
+        "subject:fırsatı",
+        "subject:FIRSATI",
+        "subject:firsati",
+        "from:ışık",
+        "to:yıldız",
+        "\"faturanız hazır\"",
+        "\"FATURANIZ HAZIR\"",
+        "faturaniz",
+    ] {
+        assert_eq!(count(input), 2, "{input}");
+    }
+    let prefix = query::parse_search("FATURANI").unwrap();
+    assert_eq!(f.rows(&prefix).len(), 2);
+    let prefix = query::parse_search("faturanı").unwrap();
+    assert_eq!(f.rows(&prefix).len(), 2);
+}
