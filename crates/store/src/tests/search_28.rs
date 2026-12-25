@@ -1,5 +1,5 @@
-//! Schema 28: the search index holds `ı` as `i`. Messages with that letter are indexed again
-//! from their rows; every other entry stays, and a cut step leaves schema 27.
+//! Schema 28: the search index holds folded text. Every Message is indexed again from its row,
+//! and a cut step leaves schema 27.
 use rusqlite::Connection;
 
 /// A schema 27 store with one Message per `(subject, sender, HTML body, indexed)`, ids 1, 2, …
@@ -50,12 +50,11 @@ fn find(conn: &Connection, words: &str) -> Vec<i64> {
 }
 
 #[test]
-fn stored_mail_with_a_dotless_i_is_indexed_again() {
+fn stored_mail_is_indexed_again() {
     let mut conn = schema_27(&[
         ("İndirim fırsatı", "Shop", "<p>Merhaba</p>", "Merhaba"),
         ("Hello", "Işık", "<p>fatura&#305;n</p>", "faturaın"),
-        // Its entry differs from its row, to see that the step leaves it alone.
-        ("Plain", "Shop", "<p>text</p>", "kept"),
+        ("Łódź", "Søren", "<p>كِتَاب</p>", "كِتَاب"),
     ]);
     assert_eq!(find(&conn, "fırsatı"), Vec::<i64>::new());
     crate::schema::migrate_to(&mut conn, 28).unwrap();
@@ -65,7 +64,9 @@ fn stored_mail_with_a_dotless_i_is_indexed_again() {
     assert_eq!(find(&conn, "ışık"), vec![2]);
     assert_eq!(find(&conn, "FATURAIN"), vec![2]);
     assert_eq!(find(&conn, "s@example.com"), vec![1, 2, 3]);
-    assert_eq!(find(&conn, "kept"), vec![3]);
+    for word in ["lodz", "Łódź", "soren", "كتاب", "كِتَاب"] {
+        assert_eq!(find(&conn, word), vec![3], "{word}");
+    }
 }
 
 #[test]

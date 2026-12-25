@@ -747,3 +747,47 @@ fn search_ignores_the_case_of_the_turkish_i() {
     let prefix = query::parse_search("faturanı").unwrap();
     assert_eq!(f.rows(&prefix).len(), 2);
 }
+
+#[test]
+fn search_finds_every_spelling_of_a_word() {
+    let mut f = fixture();
+    let words = [
+        ("Αθήνα", "αθηνα"),
+        ("Straße", "strasse"),
+        ("Łódź", "lodz"),
+        ("Søren", "soren"),
+        ("cœur", "coeur"),
+        ("ёлка", "елка"),
+        ("كِتَاب", "كتاب"),
+        ("שָׁלוֹם", "שלום"),
+        ("FIRSATI", "fırsatı"),
+    ];
+    for (i, (mail, search)) in words.iter().enumerate() {
+        let mut meta = message(f.account, &format!("subject-{i}"));
+        meta.subject = (*mail).into();
+        f.add_with(&meta, "");
+        f.add_with(
+            &message(f.account, &format!("body-{i}")),
+            &format!("a {search} b"),
+        );
+    }
+    let count = |input: &str| f.rows(&query::parse(input).unwrap()).len();
+    for (mail, search) in words {
+        assert_eq!(count(mail), 2, "{mail}");
+        assert_eq!(count(search), 2, "{search}");
+        assert_eq!(count(&format!("subject:{search}")), 1, "{search}");
+    }
+}
+
+#[test]
+fn search_keeps_words_of_other_scripts_apart() {
+    let mut f = fixture();
+    let pairs = [("कुल", "कल"), ("คืน", "คน"), ("がく", "かく")];
+    for (i, (one, other)) in pairs.iter().enumerate() {
+        f.add_with(&message(f.account, &format!("one-{i}")), one);
+        f.add_with(&message(f.account, &format!("other-{i}")), other);
+    }
+    for word in pairs.iter().flat_map(|(one, other)| [one, other]) {
+        assert_eq!(f.rows(&query::parse(word).unwrap()).len(), 1, "{word}");
+    }
+}

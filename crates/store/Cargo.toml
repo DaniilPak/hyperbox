@@ -14,6 +14,7 @@ jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zon
 rusqlite = { version = "0.40", features = ["bundled"] }
 serde = "1"
 serde_json = "1"
+unicode-normalization = "0.1"
 
 [dev-dependencies]
 # The upgrade test checks that each account still finds its keyring secrets.

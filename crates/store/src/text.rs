@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use hyperbox_core::contract::model::{Address, MessageBody};
+use unicode_normalization::UnicodeNormalization;
 
 /// The body text the index holds: the text part, else the HTML part as text.
 pub fn body(body: &MessageBody) -> String {
@@ -167,24 +168,78 @@ fn reference(s: &str) -> Option<(char, usize)> {
     Some((c, end + 1))
 }
 
-/// `text` as the index and its queries hold it, where the tokenizer does not ignore case itself:
-/// it folds `I` to `i` but keeps the Turkish `ı`, the lowercase of the same letter.
+/// `text` as the index and its queries hold it, so a search ignores case, accents and Arabic and
+/// Hebrew points. The tokenizer folds only a part of Unicode itself. Marks of other scripts stay:
+/// they are vowels in Hindi and Thai, and part of the letter in Japanese.
 pub fn fold(text: &str) -> Cow<'_, str> {
-    if text.contains('ı') {
-        Cow::Owned(text.replace('ı', "i"))
-    } else {
-        Cow::Borrowed(text)
+    // The tokenizer folds ASCII.
+    if text.is_ascii() {
+        return Cow::Borrowed(text);
     }
+    let mut out = String::with_capacity(text.len());
+    for c in text.nfkd().filter(|&c| !is_mark(c)) {
+        if c.is_ascii() {
+            out.push(c.to_ascii_lowercase());
+            continue;
+        }
+        // Lower, upper, lower is the full case folding: `ẞ` and `ß` become `ss`, `ς` becomes `σ`.
+        for c in c
+            .to_lowercase()
+            .flat_map(char::to_uppercase)
+            .flat_map(char::to_lowercase)
+        {
+            match letter(c) {
+                Some(plain) => out.push_str(plain),
+                None => out.push(c),
+            }
+        }
+    }
+    Cow::Owned(out.nfc().collect())
+}
+
+/// Whether `c` is a combining mark of Latin, Greek, Cyrillic, Hebrew or Arabic.
+fn is_mark(c: char) -> bool {
+    matches!(c,
+        '\u{300}'..='\u{36F}' | '\u{1AB0}'..='\u{1AFF}' | '\u{1DC0}'..='\u{1DFF}'
+        | '\u{FE20}'..='\u{FE2F}'
+        // Cyrillic
+        | '\u{483}'..='\u{489}' | '\u{2DE0}'..='\u{2DFF}' | '\u{A66F}'..='\u{A672}'
+        | '\u{A674}'..='\u{A67D}' | '\u{A69E}'..='\u{A69F}'
+        // Hebrew
+        | '\u{591}'..='\u{5BD}' | '\u{5BF}' | '\u{5C1}'..='\u{5C2}' | '\u{5C4}'..='\u{5C5}'
+        | '\u{5C7}' | '\u{FB1E}'
+        // Arabic
+        | '\u{610}'..='\u{61A}' | '\u{64B}'..='\u{65F}' | '\u{670}' | '\u{6D6}'..='\u{6DC}'
+        | '\u{6DF}'..='\u{6E4}' | '\u{6E7}'..='\u{6E8}' | '\u{6EA}'..='\u{6ED}'
+        | '\u{897}'..='\u{89F}' | '\u{8CA}'..='\u{8E1}' | '\u{8E3}'..='\u{8FF}'
+    )
+}
+
+/// The plain spelling of a lowercase letter that does not decompose.
+fn letter(c: char) -> Option<&'static str> {
+    Some(match c {
+        'ı' => "i",
+        'ł' => "l",
+        'ø' => "o",
+        'đ' | 'ð' => "d",
+        'þ' => "th",
+        'æ' => "ae",
+        'œ' => "oe",
+        'ħ' => "h",
+        'ŧ' => "t",
+        _ => return None,
+    })
 }
 
 /// An FTS5 query that matches `value` as a phrase, in one column or in all of them. `None` when
 /// `value` has no word to search for. Control characters (NUL ends a C string in FTS5) become
 /// spaces.
 pub fn phrase(column: Option<&str>, value: &str) -> Option<String> {
+    let value = fold(value);
     if !value.chars().any(char::is_alphanumeric) {
         return None;
     }
-    let value: String = fold(value)
+    let value: String = value
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
@@ -256,6 +311,48 @@ mod tests {
     }
 
     #[test]
+    fn fold_joins_the_spellings_of_a_word() {
+        for (mail, search) in [
+            ("Αθήνα", "αθηνα"),
+            ("ΟΔΟΣ", "οδος"),
+            ("Straße", "strasse"),
+            ("STRAẞE", "strasse"),
+            ("Łódź", "lodz"),
+            ("Søren", "soren"),
+            ("cœur", "coeur"),
+            ("Ævar Þór", "aevar thor"),
+            ("Đorđe", "dorde"),
+            ("ёлка", "елка"),
+            ("كِتَاب", "كتاب"),
+            ("שָׁלוֹם", "שלום"),
+            ("FIRSATI", "fırsatı"),
+            ("İndirim", "indirim"),
+            ("e\u{301}te\u{301}", "été"),
+            ("ｆｉｌｅ ﬁle", "file file"),
+        ] {
+            assert_eq!(fold(mail).to_lowercase(), fold(search), "{mail}");
+        }
+        assert_eq!(fold("Straße Łódź"), "strasse lodz");
+    }
+
+    #[test]
+    fn fold_keeps_marks_that_are_part_of_the_word() {
+        for (word, other) in [
+            ("कुल", "कल"),
+            ("मेला", "मला"),
+            ("คืน", "คน"),
+            ("ปู่", "ปู"),
+            ("がく", "かく"),
+            ("パン", "ハン"),
+        ] {
+            assert_eq!(fold(word), word);
+            assert_ne!(fold(word), fold(other), "{word}");
+        }
+        // One code point or two, a voiced kana is the same letter.
+        assert_eq!(fold("か\u{3099}く"), "がく");
+    }
+
+    #[test]
     fn body_prefers_text() {
         let both = MessageBody {
             text: Some("plain".into()),
@@ -300,5 +397,8 @@ mod tests {
         assert_eq!(phrase(None, "!!! --"), None);
         assert_eq!(phrase(None, "a\0b\tc"), Some("\"a b c\"".into()));
         assert_eq!(phrase(None, "fırsatı"), Some("\"firsati\"".into()));
+        // A fullwidth quote folds to `"`, and a mark alone to nothing.
+        assert_eq!(phrase(None, "a＂b"), Some("\"a\"\"b\"".into()));
+        assert_eq!(phrase(None, "\u{64E}"), None);
     }
 }
